@@ -4,6 +4,7 @@ package com.mediagrab.app
 enum class ErrorKind(val id: String, val message: String) {
     NO_URL("no_url", "No link found. Paste a link that starts with http:// or https://."),
     UNSUPPORTED("unsupported", "This link is not supported. Use a link to a single post."),
+    REDDIT("reddit", "Reddit is not supported."),
     NO_INTERNET("network", "No internet connection, or the site could not be reached. Check your connection and try again."),
     LOGIN_REQUIRED("login", "This post can only be seen after logging in."),
     LOGIN_EXPIRED("login_expired", "Instagram login expired, log in again."),

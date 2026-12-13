@@ -35,9 +35,10 @@ _progress = None
 PLATFORMS = (
     ("TikTok", r"tiktokv?\.com"), ("Instagram", r"instagram\.com|instagr\.am"),
     ("X", r"twitter\.com|x\.com|t\.co"), ("Pinterest", r"pinterest\.[a-z.]+|pin\.it"),
-    ("Reddit", r"reddit\.com|redd\.it"), ("Threads", r"threads\.(?:com|net)"),
+    ("Threads", r"threads\.(?:com|net)"),
     ("Facebook", r"facebook\.com|fb\.watch|fb\.com"), ("YouTube", r"youtube\.com|youtu\.be"),
 )
+_REDDIT = re.compile(r"https?://(?:[^/?#]+\.)?(?:reddit\.com|redd\.it)(?:[/:?#]|$)", re.I)
 VIDEO_EXT = {"mp4", "webm", "mov", "m4v", "mkv"}
 IMAGE_EXT = {"jpg", "jpeg", "png", "webp", "gif", "heic", "avif"}
 
@@ -63,7 +64,7 @@ def route(url):
         return ["threads"]
     if p == "YouTube":
         return ["ytdlp"]
-    if p in ("Pinterest", "Reddit", "X"):
+    if p in ("Pinterest", "X"):
         return ["gallery", "ytdlp"]
     if p == "TikTok":
         return ["gallery", "ytdlp"] if "/photo/" in path else ["ytdlp", "gallery"]
@@ -382,7 +383,7 @@ def _analyze_ytdlp(url, opts, log, cb):
 # --- gallery-dl ----------------------------------------------------------------------------------
 
 # Extractors that list whole profiles, boards or feeds rather than one post.
-_LISTING = re.compile(r"user|board|subreddit|home|timeline|profile|search|tag|follow|likes|bookmark|feed|saved|"
+_LISTING = re.compile(r"user|board|home|timeline|profile|search|tag|follow|likes|bookmark|feed|saved|"
                       r"collection|info|avatar|photos$|explore|list")
 
 
@@ -499,7 +500,6 @@ def _configure_gallery(config, opts):
                        ("ratelimit", "abort")):
         config.set(("extractor",), key, value)
     config.set(("extractor", "tiktok"), "audio", False)
-    config.set(("extractor", "reddit"), "comments", 0)
     if opts.get("cookies"):
         config.set(("extractor", "instagram"), "cookies", _cookie_dict(opts["cookies"]))
         if opts.get("user_agent"):
@@ -587,8 +587,7 @@ def _analyze_threads(url, opts, log, cb):
 
 # --- analyze -------------------------------------------------------------------------------------
 
-_SHORT = re.compile(r"https?://(?:v[mt]\.tiktok\.com/|(?:www\.)?tiktok\.com/t/|pin\.it/|(?:www\.)?facebook\.com/share/|"
-                    r"(?:www\.)?reddit\.com/r/[^/]+/s/)", re.I)
+_SHORT = re.compile(r"https?://(?:v[mt]\.tiktok\.com/|(?:www\.)?tiktok\.com/t/|pin\.it/|(?:www\.)?facebook\.com/share/)", re.I)
 _STEPS = {"gallery": _analyze_gallery, "ytdlp": _analyze_ytdlp, "threads": _analyze_threads}
 
 
@@ -610,6 +609,8 @@ def analyze(url, opts_json="{}", cb=None):
     _plan = None
     log = _Log(cb)
     try:
+        if _REDDIT.match(url):
+            raise EngineError("reddit", "Reddit is not supported")
         opts = json.loads(opts_json or "{}")
         opts["cap"] = int(opts.get("cap", 1080))
         url = _resolve(url, log)

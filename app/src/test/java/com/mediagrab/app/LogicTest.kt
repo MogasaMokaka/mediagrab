@@ -18,7 +18,7 @@ class ErrorKindTest {
     @Test
     fun instagramLoginSaysWhatToDo() {
         assertTrue("log in to Instagram" in ErrorKind.messageFor("login", "https://www.instagram.com/p/x/"))
-        assertEquals(ErrorKind.LOGIN_REQUIRED.message, ErrorKind.messageFor("login", "https://www.reddit.com/x"))
+        assertEquals(ErrorKind.LOGIN_REQUIRED.message, ErrorKind.messageFor("login", "https://x.com/a/status/1"))
         assertEquals(
             "Instagram login expired, log in again.",
             ErrorKind.messageFor("login_expired", "https://www.instagram.com/p/x/"),

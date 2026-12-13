@@ -5,7 +5,8 @@ It runs [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [gallery-dl](https://gith
 itself through [Chaquopy](https://chaquo.com/chaquopy/). There is no server, account or tracking.
 
 **Status: early development.** Public posts from YouTube, TikTok, X, Pinterest, Threads and Facebook, and Instagram
-photo posts with a login, were tested on a Samsung A07 (Android 17). Reddit does not work yet. See [docs/PLATFORM_MATRIX.md](docs/PLATFORM_MATRIX.md) for each test and
+photo posts with a login, were tested on a Samsung A07 (Android 17). See
+[docs/PLATFORM_MATRIX.md](docs/PLATFORM_MATRIX.md) for each test and
 [docs/ENGINE_NOTES.md](docs/ENGINE_NOTES.md) for technical notes.
 
 ## What it does

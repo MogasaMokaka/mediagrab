@@ -18,7 +18,6 @@ album changes, with the same resolutions. For those, the app read the size and c
 | Threads | Video | https://www.threads.com/@alvinfoo/post/DJULD4lpPsY | Works | 360x546 H.264 + AAC | The embed page offers one size |
 | Facebook | Video | https://www.facebook.com/cnn/videos/10155529876156509/ | Works | 1080x1080 VP9 + AAC in mp4 | VP9 in mp4 may not play in every app |
 | Facebook | Video with separate sound | https://www.facebook.com/100064860875397/videos/644342003942740 | Works | 1280x720 H.264 + AAC, 32 min, 186 MB | Sound joined on the phone. Streams checked with ffprobe, full decode not checked |
-| Reddit | Gallery | https://www.reddit.com/gallery/hrrh23 | **Fails** | none | Reddit refuses anonymous requests from this connection. The app says a login is needed |
 | Instagram | Any, logged out | https://www.instagram.com/p/BsOGulcndj-/ | Needs login | none | The app asks the user to log in |
 | Instagram | 5-photo carousel, logged in | https://www.instagram.com/p/BoHk1haB5tM/ | Works | 5 JPEG, 1080x1080 | In order, in one album. Sizes read by the app, full decode not checked |
 | Instagram | Expired login | same post, with a fake session | Correct message | none | "Instagram login expired, log in again." |
@@ -33,4 +32,4 @@ album changes, with the same resolutions. For those, the app read the size and c
 ## Not tested
 
 - X with the signed release: the VPN that X needs on this network was off.
-- Threads carousels, Facebook photo posts, Pinterest carousels and Reddit videos.
+- Threads carousels, Facebook photo posts, and Pinterest carousels.

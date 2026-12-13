@@ -44,7 +44,6 @@ Per-platform results are in [PLATFORM_MATRIX.md](PLATFORM_MATRIX.md).
 - **Joining sound:** sites such as Facebook send picture and sound separately. `VideoMuxer.kt` joins them with Android's
   MediaMuxer, without re-encoding. It cannot join VP9 video with AAC sound, so a ready-made file is used in that case.
 - **Threads:** neither engine supports it, so `threads.py` reads the public embed page.
-- **Reddit:** both engines were refused without a login. No workaround was attempted.
 - **X:** one request on the PC hung and one phone download took 102 s; others took 7 to 17 s. A later run took 98 s. Stalled connections now
   give up after 8 s instead of 30 s.
 

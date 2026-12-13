@@ -99,6 +99,11 @@ class RoutingTest(unittest.TestCase):
         }.items():
             self.assertEqual(name, engine.platform_of(url), url)
 
+    def test_reddit_is_refused(self):
+        for url in ("https://www.reddit.com/gallery/abc", "https://redd.it/abc", "https://v.redd.it/abc"):
+            self.assertEqual("reddit", json.loads(engine.analyze(url))["kind"], url)
+        self.assertIsNone(engine._REDDIT.match("https://notreddit.com/a"))
+
     def test_first_engine(self):
         for url, name in {
             "https://www.tiktok.com/@a/video/1": "ytdlp", "https://www.tiktok.com/@a/photo/1": "gallery",
