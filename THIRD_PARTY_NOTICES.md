@@ -15,6 +15,11 @@ None of these components is copied into this repository except the Gradle wrappe
 | [certifi](https://github.com/certifi/python-certifi) | 2026.11.20 | MPL-2.0 | Yes |
 | [idna](https://github.com/kjd/idna) | 3.22 | BSD-3-Clause | Yes |
 | [charset-normalizer](https://github.com/jawah/charset_normalizer) | 3.5.3 | MIT | Yes |
+| [Brotli](https://github.com/google/brotli) | 1.1.0 | MIT | Yes |
+| [PyCryptodomex](https://github.com/Legrandin/pycryptodome) | 3.21.0 | BSD and public domain | Yes |
+| [mutagen](https://github.com/quodlibet/mutagen) | 1.48.1 | GPL-2.0-or-later | Yes |
+| [websockets](https://github.com/python-websockets/websockets) | 17.4 | BSD-3-Clause | Yes |
+| [yt-dlp-ejs](https://github.com/yt-dlp/ejs) | 0.9.0 | Unlicense, MIT and ISC | Yes |
 
 ## Python runtime
 

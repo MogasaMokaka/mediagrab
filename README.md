@@ -4,8 +4,8 @@ A small Android app for personal use: paste a social-media link and save the vid
 It runs [yt-dlp](https://github.com/yt-dlp/yt-dlp) on the phone itself through
 [Chaquopy](https://chaquo.com/chaquopy/). There is no server, account or tracking.
 
-**Status: Phase 1, in development.** The target for this phase is downloading a single TikTok video.
-The download path has not been tested on a phone yet.
+**Status: early development.** Downloading a public TikTok video to the gallery works on a Samsung A07 (Android 17).
+YouTube does not work yet. Test results are in [docs/ENGINE_NOTES.md](docs/ENGINE_NOTES.md).
 
 ## Personal use only
 
