@@ -1,0 +1,55 @@
+# Gradle / build outputs
+.gradle/
+build/
+**/build/
+.kotlin/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+output-metadata.json
+
+# Local machine config (SDK path, build Python path)
+local.properties
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Secrets — never commit
+*.jks
+*.keystore
+*.p12
+*.pem
+keystore.properties
+signing.properties
+cookies.txt
+*cookies*.txt
+.env
+.env.*
+google-services.json
+
+# Downloaded media and test evidence
+*.mp4
+*.webm
+*.mkv
+*.mov
+*.m4a
+*.mp3
+*.part
+*.ytdl
+downloads/
+logs/
+*.log
