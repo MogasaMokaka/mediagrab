@@ -25,7 +25,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-enum class Screen { MAIN, SETTINGS, INSTAGRAM_LOGIN }
+enum class Screen { MAIN, SETTINGS, INSTAGRAM_LOGIN, ABOUT }
 
 data class UiState(
     val screen: Screen = Screen.MAIN,
@@ -44,6 +44,10 @@ data class UiState(
     val packages: List<EnginePackage> = emptyList(),
     val updating: Boolean = false,
     val updateText: String = "",
+    val lastEngineCheck: Long = 0,
+    val release: Release? = null,
+    val appUpdating: Boolean = false,
+    val appUpdateText: String = "",
     val instagramLoggedIn: Boolean = false,
     val instagramText: String = "",
 )
@@ -52,8 +56,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val engine = Engine(app)
     private val settings = AppSettings(app)
+    private val updater = Updater(app)
     private val _state = MutableStateFlow(
-        UiState(maxQuality = settings.maxQuality, instagramLoggedIn = settings.instagramLoggedIn)
+        UiState(
+            maxQuality = settings.maxQuality, instagramLoggedIn = settings.instagramLoggedIn,
+            lastEngineCheck = settings.lastEngineCheck,
+        )
     )
     val state: StateFlow<UiState> = _state.asStateFlow()
 
@@ -70,7 +78,85 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 log("Engine failed to start: ${e.stackTraceToString()}")
             }
             refreshPackages()
+            dailyChecks()
         }
+        viewModelScope.launch {
+            Updater.installMessage.collect { text ->
+                if (text != null) _state.update { it.copy(appUpdating = false, appUpdateText = text) }
+            }
+        }
+    }
+
+    /** Once a day, on Wi-Fi only: look for a new app version and update the engine. */
+    private fun dailyChecks() {
+        if (!isOnline(unmetered = true)) return
+        val yesterday = System.currentTimeMillis() - DAY
+        if (settings.lastAppCheck < yesterday) checkForUpdate(silent = true)
+        if (settings.lastEngineCheck < yesterday) updateEngine()
+    }
+
+    // --- app updates -----------------------------------------------------------------------------
+
+    /** [silent] checks say nothing unless there is an update. */
+    fun checkForUpdate(silent: Boolean = false) {
+        if (_state.value.appUpdating) return
+        if (!isOnline()) {
+            if (!silent) _state.update { it.copy(appUpdateText = ErrorKind.NO_INTERNET.message) }
+            return
+        }
+        _state.update { it.copy(appUpdating = true, appUpdateText = if (silent) "" else "Checking…") }
+        viewModelScope.launch {
+            val text = try {
+                val release = withContext(Dispatchers.IO) { updater.check() }
+                settings.lastAppCheck = System.currentTimeMillis()
+                log("App update check: ${release?.version ?: "up to date"}")
+                _state.update { it.copy(release = release) }
+                if (release == null) "You have the newest version." else ""
+            } catch (e: Exception) {
+                log("App update check failed: $e")
+                updateError(e)
+            }
+            _state.update { it.copy(appUpdating = false, appUpdateText = if (silent) "" else text) }
+        }
+    }
+
+    fun installUpdate() {
+        val release = _state.value.release ?: return
+        if (_state.value.appUpdating || _state.value.busy) return
+        if (!updater.canInstall()) {
+            _state.update { it.copy(appUpdateText = "Allow MediaGrab to install apps, come back, and tap Update again.") }
+            updater.openInstallPermission()
+            return
+        }
+        if (!isOnline()) {
+            _state.update { it.copy(appUpdateText = ErrorKind.NO_INTERNET.message) }
+            return
+        }
+        Updater.installMessage.value = null
+        _state.update { it.copy(appUpdating = true, appUpdateText = "Downloading the update…") }
+        viewModelScope.launch {
+            val text = try {
+                withContext(Dispatchers.IO) {
+                    val file = updater.download(release) { done, total ->
+                        val size = if (total > 0) Formatters.percent(done.toFloat() / total) else Formatters.bytes(done)
+                        _state.update { it.copy(appUpdateText = "Downloading the update… $size") }
+                    }
+                    log("Update ${release.version} passed the checksum and signature checks")
+                    updater.install(file)
+                }
+                "Android will now ask you to confirm the update. Tap Update there."
+            } catch (e: Exception) {
+                log("App update failed: $e")
+                updateError(e)
+            }
+            _state.update { it.copy(appUpdating = false, appUpdateText = text) }
+        }
+    }
+
+    private fun updateError(e: Exception): String = when (e) {
+        is UpdateException -> e.message.orEmpty()
+        is java.io.IOException -> "Could not reach GitHub. Check your connection and try again."
+        else -> "The update failed: ${e.message}"
     }
 
     fun onInputChange(text: String) = _state.update { it.copy(input = text) }
@@ -96,16 +182,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(updating = true, updateText = "Checking for updates…") }
         viewModelScope.launch {
             val text = try {
-                engine.update(object : Callback() {
+                runEngineUpdate(object : Callback() {
                     override fun onStage(text: String) = _state.update { it.copy(updateText = text) }
                 }).entries.joinToString("\n") { "${it.key}: ${it.value}" }
             } catch (e: Exception) {
                 "Update failed: ${e.message}"
             }
-            log(text)
             refreshPackages()
             _state.update { it.copy(updating = false, updateText = text) }
         }
+    }
+
+    private suspend fun runEngineUpdate(callback: EngineCallback): Map<String, String> {
+        val result = engine.update(callback)
+        log("Engine update: $result")
+        if (result.values.none { it.startsWith("not updated") }) {
+            settings.lastEngineCheck = System.currentTimeMillis()
+            _state.update { it.copy(lastEngineCheck = settings.lastEngineCheck) }
+        }
+        return result
+    }
+
+    /** After an engine error: true when a newer engine was installed, so trying again makes sense. */
+    private suspend fun engineWasUpdated(): Boolean = try {
+        _state.update { it.copy(stage = "Checking for a newer engine…") }
+        runEngineUpdate(Callback()).values.any { it.startsWith("updated") }
+    } catch (e: Exception) {
+        log("Engine update failed: ${e.message}")
+        false
     }
 
     /** Never log the cookies themselves. */
@@ -177,7 +281,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun dismissPlaylist() = _state.update { it.copy(playlist = null) }
 
     /** [playlist]: "all" or "first" once the user has answered the playlist question. */
-    fun download(playlist: String? = null) {
+    fun download(playlist: String? = null) = download(playlist, mayUpdateEngine = true)
+
+    private fun download(playlist: String?, mayUpdateEngine: Boolean) {
         if (_state.value.busy || _state.value.updating) return
         val url = UrlExtractor.firstUrl(_state.value.input)
         if (url == null) {
@@ -197,6 +303,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         log("URL: $url")
         viewModelScope.launch {
+            var retry = false
             val workDir = File(getApplication<Application>().cacheDir, "downloads/${System.currentTimeMillis()}")
             try {
                 val info = engine.analyze(url, settings, Callback(), playlist)
@@ -214,6 +321,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: EngineException) {
                 e.log.forEach { log(it) }
                 log("Engine error (${e.kind}): ${e.raw}")
+                // Sites change often, and a newer engine is usually the cure.
+                retry = mayUpdateEngine && ErrorKind.of(e.kind) == ErrorKind.ENGINE_FAILURE && engineWasUpdated()
                 fail(ErrorKind.messageFor(e.kind, url))
             } catch (e: Exception) {
                 log("Error: ${e.stackTraceToString()}")
@@ -222,6 +331,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 withContext(Dispatchers.IO) { workDir.deleteRecursively() }
             }
             refreshPackages() // gallery-dl may just have been installed
+            if (retry) {
+                log("Trying again with the updated engine")
+                download(playlist, mayUpdateEngine = false)
+            }
         }
     }
 
@@ -294,14 +407,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(log = (it.log + stamped).takeLast(MAX_LOG)) }
     }
 
-    private fun isOnline(): Boolean {
+    private fun isOnline(unmetered: Boolean = false): Boolean {
         val cm = getApplication<Application>().getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
-        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            (!unmetered || caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED))
     }
 
     private companion object {
         const val MAX_LOG = 500
+        const val DAY = 24L * 60 * 60 * 1000
         const val MAX_COOKIE_FILE = 2 * 1024 * 1024
     }
 }

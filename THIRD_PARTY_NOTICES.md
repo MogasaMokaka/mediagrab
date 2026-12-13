@@ -2,7 +2,7 @@
 
 MediaGrab's own code is licensed under GPL-3.0-or-later. The APK also bundles the components below.
 Licences were read from each package's published metadata (PyPI, Maven) unless marked otherwise.
-None of these components is copied into this repository except the Gradle wrapper; the build downloads the rest.
+Only the Gradle wrapper and the quickjs-ng program are stored in this repository; the build downloads the rest.
 
 ## Python packages
 
@@ -30,6 +30,15 @@ Licences in this table come from general knowledge of the projects, not from pac
 | [CPython](https://www.python.org/) | 3.13 | PSF-2.0 | Yes |
 | [OpenSSL](https://www.openssl.org/) | 3.5.9, bundled by Chaquopy | Apache-2.0 | Yes |
 | [SQLite](https://www.sqlite.org/) | bundled by Chaquopy | Public domain | Yes |
+
+## Programs
+
+| Component | Version | Licence | Compatible with GPL-3.0-or-later? |
+|---|---|---|---|
+| [quickjs-ng](https://github.com/quickjs-ng/quickjs) | 0.18.0 | MIT | Yes |
+
+quickjs-ng runs YouTube's JavaScript for yt-dlp. It is built from source by [tools/build-qjs.ps1](tools/build-qjs.ps1) and
+stored as `app/src/main/jniLibs/arm64-v8a/libqjs.so`. Its SHA-256 is in [tools/libqjs.sha256](tools/libqjs.sha256).
 
 ## Android and Kotlin libraries
 
@@ -65,4 +74,5 @@ This file is a plain reading of the licences, not legal advice.
   GPL-2.0-only and Apache-2.0 likewise. MediaGrab avoids distributing gallery-dl, but `engine.py` is written to load it
   and call it inside the same process. The GPL allows a user to combine programs for private use. Whether an app designed
   around that combination is fully in the clear is less certain.
-- Anyone who shares an APK must also offer the matching source code under the GPL, and keep these notices.
+- Anyone who shares an APK must also offer the matching source code under the GPL, and keep these notices. Each release
+  and the About screen link to the source code of that exact version.

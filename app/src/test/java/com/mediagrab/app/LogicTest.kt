@@ -90,3 +90,25 @@ class FormattersTest {
         assertEquals("video/webm", Formatters.mime("WEBM"))
     }
 }
+
+class VersionsTest {
+
+    @Test
+    fun newerVersions() {
+        assertTrue(Versions.isNewer("0.3.1", "0.3.0"))
+        assertTrue(Versions.isNewer("v0.10.0", "0.9.9"))
+        assertTrue(Versions.isNewer("1.0", "0.9.9"))
+        assertFalse(Versions.isNewer("0.3.0", "0.3.0"))
+        assertFalse(Versions.isNewer("0.2.9", "0.3.0"))
+        assertFalse(Versions.isNewer("0.3", "0.3.0"))
+        assertFalse(Versions.isNewer("nightly", "0.3.0"))
+    }
+
+    @Test
+    fun checksumFile() {
+        val hash = "ab".repeat(32)
+        assertEquals(hash, Versions.parseSha256("${hash.uppercase()}  MediaGrab-0.3.1.apk\n"))
+        assertNull(Versions.parseSha256("<html>not found</html>"))
+        assertNull(Versions.parseSha256(""))
+    }
+}

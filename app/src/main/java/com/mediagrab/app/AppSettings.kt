@@ -20,6 +20,15 @@ class AppSettings(context: Context) {
         get() = MaxQuality.entries.firstOrNull { it.name == prefs.getString("max_quality", null) } ?: MaxQuality.P1080
         set(value) = prefs.edit(commit = true) { putString("max_quality", value.name) }
 
+    /** When each daily check last finished, in milliseconds; 0 means never. */
+    var lastAppCheck: Long
+        get() = prefs.getLong("last_app_check", 0)
+        set(value) = prefs.edit { putLong("last_app_check", value) }
+
+    var lastEngineCheck: Long
+        get() = prefs.getLong("last_engine_check", 0)
+        set(value) = prefs.edit { putLong("last_engine_check", value) }
+
     val instagramLoggedIn: Boolean get() = cookieFile.exists()
     val instagramCookies: String? get() = if (cookieFile.exists()) cookieFile.readText() else null
     val instagramUserAgent: String? get() = if (agentFile.exists()) agentFile.readText() else null

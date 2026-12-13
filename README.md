@@ -4,8 +4,8 @@ A small Android app for personal use: paste a social-media link and save its vid
 It runs [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [gallery-dl](https://github.com/mikf/gallery-dl) on the phone
 itself through [Chaquopy](https://chaquo.com/chaquopy/). There is no server, account or tracking.
 
-**Status: early development.** Public posts from TikTok, X, Pinterest, Threads and Facebook were tested on a Samsung A07
-(Android 17). Reddit and YouTube do not work yet. See [docs/PLATFORM_MATRIX.md](docs/PLATFORM_MATRIX.md) for each test and
+**Status: early development.** Public posts from YouTube, TikTok, X, Pinterest, Threads and Facebook, and Instagram
+photo posts with a login, were tested on a Samsung A07 (Android 17). Reddit does not work yet. See [docs/PLATFORM_MATRIX.md](docs/PLATFORM_MATRIX.md) for each test and
 [docs/ENGINE_NOTES.md](docs/ENGINE_NOTES.md) for technical notes.
 
 ## What it does
@@ -16,6 +16,23 @@ itself through [Chaquopy](https://chaquo.com/chaquopy/). There is no server, acc
   back to the previous version if a new one is broken.
 - Instagram needs a login for most posts. You log in on Instagram's own page inside the app, or import a `cookies.txt`.
   The session stays in the app's private storage. Heavy use can get an account flagged.
+
+## Install and update
+
+1. Download the APK from the [latest release](https://github.com/MogasaMokaka/mediagrab/releases/latest) and open it.
+2. After that the app updates itself. It checks GitHub once a day on Wi-Fi, or when you tap **Settings > Check for
+   updates**. It shows what is new, downloads the update and installs it only if the checksum and the signing key match.
+   Android asks you to allow MediaGrab to install apps (once) and to confirm each update with one tap.
+3. The download engines (yt-dlp, yt-dlp-ejs and gallery-dl) update separately from PyPI, once a day on Wi-Fi and after a
+   download fails with an engine error. A version that does not work is rolled back.
+
+## YouTube
+
+- Videos, Shorts and playlists work. The app asks before it downloads a whole playlist.
+- A link to a video inside a playlist downloads only that video.
+- YouTube sometimes asks to "confirm you're not a bot". Waiting or using another network usually helps.
+- yt-dlp can use cookies from a YouTube account for age-restricted or members-only videos. MediaGrab does not do this,
+  because it can get the account blocked.
 
 ## Personal use only
 
@@ -55,6 +72,12 @@ gradlew.bat test            (Kotlin and Python unit tests)
 gradlew.bat lint
 gradlew.bat assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+To publish a release (this needs the private signing key, which is not in the repository):
+
+```
+powershell -ExecutionPolicy Bypass -File tools\release.ps1 -Version X.Y.Z -Notes "What changed"
 ```
 
 The first build downloads Gradle, the Android libraries and the Python packages, so it takes several minutes.

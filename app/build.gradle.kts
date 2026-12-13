@@ -13,6 +13,13 @@ val localProps = Properties().apply {
     val f = rootProject.file("local.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
+// Release signing. The keystore lives outside the repository and is never committed.
+val keysDir = File(System.getenv("MEDIAGRAB_KEYS") ?: "${System.getProperty("user.home")}/mediagrab-keys")
+val keyProps = Properties().apply {
+    val f = File(keysDir, "keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
 val hostPython: String? = localProps.getProperty("chaquopy.buildPython")
     ?: System.getenv("CHAQUOPY_BUILD_PYTHON")
 
@@ -27,17 +34,31 @@ android {
         applicationId = "com.mediagrab.app"
         minSdk = 29
         targetSdk = 37
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
     }
 
+    signingConfigs {
+        if (keyProps.containsKey("storeFile")) {
+            create("release") {
+                storeFile = File(keysDir, keyProps.getProperty("storeFile"))
+                storePassword = keyProps.getProperty("storePassword")
+                keyAlias = keyProps.getProperty("keyAlias")
+                keyPassword = keyProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 
@@ -56,6 +77,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

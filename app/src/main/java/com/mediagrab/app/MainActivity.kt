@@ -85,6 +85,7 @@ fun App(vm: MainViewModel = viewModel()) {
         Screen.MAIN -> MainScreen(state, vm)
         Screen.SETTINGS -> SettingsScreen(state, vm)
         Screen.INSTAGRAM_LOGIN -> InstagramLoginScreen(vm)
+        Screen.ABOUT -> AboutScreen(vm)
     }
 }
 
@@ -124,6 +125,8 @@ fun MainScreen(state: UiState, vm: MainViewModel) {
                 )
                 TextButton(onClick = { vm.open(Screen.SETTINGS) }) { Text("Settings") }
             }
+
+            UpdateCard(state, vm)
 
             OutlinedTextField(
                 value = state.input,
@@ -222,6 +225,27 @@ fun MainScreen(state: UiState, vm: MainViewModel) {
                     }
                 }
             }
+        }
+    }
+}
+
+/** Shown on the main screen and in Settings when a new version is available. */
+@Composable
+fun UpdateCard(state: UiState, vm: MainViewModel) {
+    val release = state.release ?: return
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Version ${release.version} is available", style = MaterialTheme.typography.titleMedium)
+            if (release.notes.isNotBlank()) {
+                Text("What's new", style = MaterialTheme.typography.labelLarge)
+                Text(release.notes, style = MaterialTheme.typography.bodySmall)
+            }
+            Text(
+                "The app downloads and checks the update. Android then asks you to confirm with one tap.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Button(onClick = vm::installUpdate, enabled = !state.appUpdating && !state.busy) { Text("Update") }
+            if (state.appUpdateText.isNotBlank()) Text(state.appUpdateText, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

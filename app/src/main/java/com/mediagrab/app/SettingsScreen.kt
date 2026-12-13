@@ -26,6 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import java.text.DateFormat
+import java.util.Date
 
 @Composable
 fun SettingsScreen(state: UiState, vm: MainViewModel) {
@@ -65,10 +67,27 @@ fun SettingsScreen(state: UiState, vm: MainViewModel) {
             Text("Photos are always saved in the largest size the site offers.", style = small)
 
             HorizontalDivider()
+            Text("App", style = MaterialTheme.typography.titleMedium)
+            Text("MediaGrab ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium)
+            if (state.release != null) {
+                UpdateCard(state, vm)
+            } else {
+                Button(onClick = { vm.checkForUpdate() }, enabled = !state.appUpdating) { Text("Check for updates") }
+                if (state.appUpdateText.isNotBlank()) Text(state.appUpdateText, style = small)
+            }
+            TextButton(onClick = { vm.open(Screen.ABOUT) }) { Text("About and licences") }
+
+            HorizontalDivider()
             Text("Download engine", style = MaterialTheme.typography.titleMedium)
             state.packages.forEach {
                 Text("${it.name}  ${it.version.orEmpty()}  (${it.source})", style = MaterialTheme.typography.bodyMedium)
             }
+            Text(
+                "Last checked: " + if (state.lastEngineCheck == 0L) "never"
+                else DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(state.lastEngineCheck)),
+                style = small,
+            )
+            Text("Updates by itself once a day on Wi-Fi.", style = small)
             Button(onClick = vm::updateEngine, enabled = !state.busy && !state.updating) { Text("Update engine") }
             if (state.updateText.isNotBlank()) Text(state.updateText, style = small)
 
