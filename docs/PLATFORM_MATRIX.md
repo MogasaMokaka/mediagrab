@@ -11,7 +11,7 @@ album changes, with the same resolutions. For those, the app read the size and c
 |---|---|---|---|---|---|
 | TikTok | Video | https://www.tiktok.com/@nasa/video/7710449624397450509 | Works | 720x1280 HEVC + AAC | Phase 1 regression test. TikTok offered 576p and 720p, so 720p was the best available. H.265 was the only codec at 720p |
 | TikTok | Photo post, 2 photos | https://www.tiktok.com/@hullcity/photo/7553302113757990166 | Works | 1290x824, 1440x2470 JPEG | The post's music is not saved |
-| X | Mixed: 1 video, 2 photos | https://x.com/gopherfootball/status/1950259395432239395 | Works | 1080x1440 H.264 + AAC, 3724x2095 and 3858x2170 JPEG | All three in order, in one album. With the 720p setting the video was 720x960, three times out of three |
+| X | Mixed: 1 video, 2 photos | https://x.com/gopherfootball/status/1950259395432239395 | Works | 1080x1440 H.264 + AAC, 3724x2095 and 3858x2170 JPEG | All three in order, in one album. With the 720p setting the video was 720x960, three times out of three. Also tested with the signed 0.3.1 and 0.3.2 releases |
 | Pinterest | Single photo | https://www.pinterest.com/pin/858146903966145189/ | Works | 399x600 JPEG | This is the original size |
 | Pinterest | Video pin | https://www.pinterest.com/pin/422564377542934214/ | Not tested | none | The pin no longer exists. The app said so correctly |
 | Pinterest | 3 photos | https://www.pinterest.com/pin/858146904010573850/ | Works | 225x400 (two) and 675x1200 PNG | These are the original sizes |
@@ -25,7 +25,7 @@ album changes, with the same resolutions. For those, the app read the size and c
 | Instagram | Any, logged out | https://www.instagram.com/p/BsOGulcndj-/ | Needs login | none | The app asks the user to log in |
 | Instagram | 5-photo carousel, logged in | https://www.instagram.com/p/BoHk1haB5tM/ | Works | 5 JPEG, 1080x1080 | In order, in one album. Sizes read by the app, full decode not checked |
 | Instagram | Expired login | same post, with a fake session | Correct message | none | "Instagram login expired, log in again." |
-| Instagram | Mixed: 2 photos, 1 video, logged in | https://www.instagram.com/p/Dg3pr_ZmB4x/ | Works | 1600x2000 and 1080x1350 JPEG, 720x900 H.264 | In order, in one album. Instagram has a 1080p copy only in VP9, which Android cannot join with AAC sound |
+| Instagram | Mixed: 2 photos, 1 video, logged in | https://www.instagram.com/p/Dg3pr_ZmB4x/ | Works | 1600x2000 and 1080x1350 JPEG, 720x900 H.264 + AAC | Signed 0.3.2 release. In order, in one album. 0.3.1 and older lost the sound. Instagram has a 1080p copy only in VP9, which Android cannot join with AAC sound |
 | Instagram | Single photo, logged in | https://www.instagram.com/p/Dg0DbeijEXY/ | Works | 1440x1440 JPEG | Signed 0.3.1 release |
 | Instagram | 3 videos, logged in | https://www.instagram.com/p/BQ0eAlwhDrw/ | Works | 3 files, 640x640 H.264 | Instagram lists all three as silent |
 | YouTube | Video, 5.5 min | https://www.youtube.com/watch?v=_T8cn2J13-4 | Works, flaky | 1920x1080 H.264 + AAC, 76 MB | The first try hit YouTube's "not a bot" check, a later try worked. Sizes read by the app only |
