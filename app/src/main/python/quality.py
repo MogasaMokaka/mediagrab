@@ -34,8 +34,9 @@ def _pick_audio(formats, video):
     audio = [f for f in formats if f.get("vcodec") == "none" and f.get("acodec") != "none" and f.get("url")
              and not f.get("has_drm")]
     ok = [f for f in audio if (f.get("acodec") or "").lower().startswith(("opus", "vorbis")) == webm]
-    return max(ok, key=lambda f: (f.get("language_preference") or -1, not is_manifest(f),
-                                  f.get("abr") or f.get("tbr") or 0), default=None)
+    best = max(range(len(ok)), default=None, key=lambda i: (
+        ok[i].get("language_preference") or -1, not is_manifest(ok[i]), ok[i].get("abr") or ok[i].get("tbr") or 0, i))
+    return None if best is None else ok[best]
 
 
 def pick(formats, cap=1080):

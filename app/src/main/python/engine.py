@@ -1,7 +1,7 @@
 """MediaGrab download engine (runs inside Chaquopy on Android).
 
 Kotlin calls:
-    init(files_dir)                  set up private storage and the engine loader
+    init(files_dir, native_dir)      set up private storage and the engine loader
     versions() / update_engine(cb)   installed engine packages
     analyze(url, opts, cb)           -> JSON {ok, platform, title, items: [...]} or {ok: false, kind, error}
     download(out_dir, cb)            downloads the post found by the last analyze()
@@ -28,6 +28,7 @@ UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like 
 MAX_ITEMS = 100
 _loader = None
 _files = None
+_qjs = None
 _plan = None
 _progress = None
 
@@ -60,6 +61,8 @@ def route(url):
     p, path = platform_of(url), re.sub(r"^https?://[^/]+", "", url, flags=re.I)
     if p == "Threads":
         return ["threads"]
+    if p == "YouTube":
+        return ["ytdlp"]
     if p in ("Pinterest", "Reddit", "X"):
         return ["gallery", "ytdlp"]
     if p == "TikTok":
@@ -107,6 +110,11 @@ def sniff_ext(head, fallback):
 
 
 _KINDS = (
+    ("bot", ("not a bot",)),
+    ("age", ("confirm your age", "age-restricted", "age restricted", "inappropriate for some users")),
+    ("members", ("members-only", "members only", "join this channel", "available to this channel's members")),
+    ("region", ("in your country", "geo restriction", "geo-restricted", "from your location")),
+    ("live", ("live event will begin", "premieres in", "premiere will begin", "is live", "live stream is offline")),
     # Instagram redirects like this when the session is no longer accepted.
     ("login", ("redirect to home page", "redirect to login page", "redirect to challenge page")),
     ("unsupported", ("unsupported url", "no suitable extractor", "is not a valid url")),
@@ -114,8 +122,7 @@ _KINDS = (
                  "captcha", "rate limit", "challenge")),
     ("private", ("private", "protected", "not authorized", "registered users who follow")),
     ("login", ("login", "log in", "sign in", "--cookies", "authrequired", "credentials", "insufficient privileges",
-               "401 ", "empty media response", "requested content is not available", "age-restricted",
-               "confirm your age")),
+               "401 ", "empty media response", "requested content is not available")),
     ("deleted", ("404", "410 ", "not found", "deleted", "does not exist", "doesn't exist", "no longer available",
                  "could not be found", "been removed", "video unavailable", "tombstone", "status code 10204")),
     ("network", ("getaddrinfo", "name or service not known", "no address associated", "name resolution",
@@ -123,11 +130,11 @@ _KINDS = (
                  "unable to connect", "failed to establish", "connection aborted", "remote end closed",
                  "max retries exceeded")),
 )
-_PRIORITY = ("login_expired", "private", "login", "deleted", "blocked", "network", "engine", "unsupported")
+_PRIORITY = ("login_expired", "bot", "age", "members", "region", "live", "private", "login", "deleted", "blocked", "network", "engine", "unsupported")
 
 
 def classify(text):
-    text = (text or "").lower()
+    text = (text or "").lower().replace("\u2019", "'")
     return next((kind for kind, words in _KINDS if any(w in text for w in words)), "engine")
 
 
@@ -177,9 +184,11 @@ def _fail(exc, log=None):
 
 # --- setup and updates ---------------------------------------------------------------------------
 
-def init(files_dir):
-    global _loader, _files
+def init(files_dir, native_dir=None):
+    global _loader, _files, _qjs
     _files = files_dir
+    qjs = os.path.join(native_dir or "", "libqjs.so")  # quickjs-ng, which yt-dlp needs for YouTube
+    _qjs = qjs if os.path.exists(qjs) else None
     _loader = engine_loader.Loader(os.path.join(files_dir, "engine"))
     _loader.activate()
 
@@ -238,6 +247,9 @@ def _ydl(log, opts):
         "extractor_retries": 1, "format": select, "playlistend": MAX_ITEMS, "overwrites": True, "continuedl": False,
         "fixup": "never", "progress_hooks": [_hook], "ignore_no_formats_error": True,
     }
+    if _qjs:
+        params["js_runtimes"] = {"quickjs": {"path": _qjs}}
+    params.update(opts.get("ydl") or {})
     if opts.get("cookies"):
         params["cookiefile"] = io.StringIO(opts["cookies"])  # in memory, so yt-dlp never rewrites the file
         if opts.get("user_agent"):
@@ -279,9 +291,41 @@ def _extract(ydl, url, log):
     return info, [e for e in info["entries"] if e]
 
 
+def _check_live(info):
+    if info.get("live_status") in ("is_live", "is_upcoming", "post_live"):
+        raise EngineError("live", f"This video is not finished yet ({info['live_status']})")
+
+
+_YT_LIST = re.compile(r"youtube\.com/playlist\?(?:.*&)?list=", re.I)
+_YT_FEED = re.compile(r"youtube\.com/(?:@|channel/|c/|user/|feed/|results|hashtag/|$)(?!.*(?:/live\b))", re.I)
+
+
+def _analyze_playlist(url, opts, log):
+    """Lists a YouTube playlist without opening its videos. Each video is read just before its download."""
+    ydl = _ydl(log, {**opts, "ydl": {"extract_flat": "in_playlist", "noplaylist": False}})
+    info, entries = _extract(ydl, url, log)
+    entries = [e for e in entries if e.get("url") and e.get("title") not in ("[Private video]", "[Deleted video]")]
+    if not entries:
+        raise EngineError("deleted", "This playlist has no videos that can be downloaded")
+    choice = opts.get("playlist")
+    if not choice:
+        return {"ask": {"title": info.get("title") or "Playlist", "count": len(entries)}}
+    if choice == "first":
+        return _analyze_ytdlp(entries[0]["url"], opts, log, None)
+    items = [{"source": "lazy", "type": "video", "ext": "mp4", "url": e["url"], "title": e.get("title"),
+              "opts": opts} for e in entries]
+    return {"title": info.get("title"), "author": info.get("uploader") or info.get("channel"), "items": items,
+            "thumbnail": ((entries[0].get("thumbnails") or [{}])[-1]).get("url"), "post_id": info.get("id")}
+
+
 def _analyze_ytdlp(url, opts, log, cb):
+    if _YT_LIST.search(url):
+        return _analyze_playlist(url, opts, log)
+    if _YT_FEED.search(url):
+        raise EngineError("unsupported", "This is a channel or feed, not a single video")
     ydl = _ydl(log, opts)
     info, entries = _extract(ydl, url, log)
+    _check_live(entries[0] if entries else info)
     if platform_of(url) in ("YouTube", "Other"):
         entries = entries[:1]  # a playlist link is not one post
     items = [i for i in (_yt_item(ydl, e, opts["cap"]) for e in entries) if i]
@@ -549,6 +593,8 @@ def analyze(url, opts_json="{}", cb=None):
             if name == "Instagram" and opts.get("cookies") and error.kind == "login":
                 error.kind = "login_expired"
             raise error
+        if plan.get("ask"):
+            return json.dumps({"ok": True, "playlist": plan["ask"]})
         items = plan["items"]
         plan["author"], plan["platform"] = plan.get("author") or name, name
         plan["title"] = plan.get("title") or f"{name} post by {plan['author']}"
@@ -556,6 +602,7 @@ def analyze(url, opts_json="{}", cb=None):
             item["index"] = n
             single_video = len(items) == 1 and item["type"] == "video"
             item["name"] = (safe_name(plan.get("title")) if single_video
+                            else safe_name(f"{n:02d} {item['title']}") if item["source"] == "lazy"
                             else item_name(plan["author"], plan.get("post_id"), n, len(items)))
         _plan = plan
         return json.dumps({
@@ -593,6 +640,18 @@ def _get_http(item, path, log):
             log.warning(f"download attempt {attempt + 1} failed: {e.__class__.__name__}")
             time.sleep(0.5 * attempt)
     raise last
+
+
+def _get_lazy(item, path, log):
+    """A playlist video: read it now, because YouTube's download addresses expire."""
+    ydl = _ydl(log, item["opts"])
+    _, entries = _extract(ydl, item["url"], log)
+    _check_live(entries[0])
+    found = _yt_item(ydl, entries[0], item["opts"]["cap"])
+    if found is None:
+        raise EngineError("engine", "No video found in this link")
+    item["ext"], item["video"] = found["ext"], found["video"]
+    return _get_ytdlp(found, path, log)
 
 
 def _get_ytdlp(item, path, log):
@@ -637,7 +696,7 @@ def download(out_dir, cb):
                 if item["source"] == "failed":
                     raise EngineError("engine", item["error"])
                 path = os.path.join(out_dir, f"item{n}")
-                get = _get_http if item["source"] == "http" else _get_ytdlp
+                get = {"http": _get_http, "lazy": _get_lazy}.get(item["source"], _get_ytdlp)
                 main, audio = _retry(lambda: get(item, path, log), log)
                 ok = cb.onItem(json.dumps({
                     "index": n, "type": item["type"], "ext": item["ext"], "name": item["name"], "path": main,

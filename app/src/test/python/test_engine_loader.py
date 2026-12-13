@@ -154,5 +154,72 @@ class LoaderTest(unittest.TestCase):
         self.assertEqual({}, self.new_loader().state)
 
 
+class PairTest(unittest.TestCase):
+    """yt-dlp and yt-dlp-ejs must always be updated together."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path, self.files, self.latest = list(sys.path), {}, {}
+        self.publish("yt-dlp-ejs", "0.1", "fake_ejs")
+        self.publish("yt-dlp", "1.0", "fake_ytdlp", "0.1")
+        self.loader = Loader(os.path.join(self.tmp.name, "e"), {
+            "gallery-dl": ("fake_gallery", False, lambda: __import__("fake_gallery").V),
+            "yt-dlp": ("fake_ytdlp", False, lambda: __import__("fake_ytdlp").V),
+            "yt-dlp-ejs": ("fake_ejs", False, lambda: __import__("fake_ejs").V)}, self.fetch)
+        self.loader._update("yt-dlp", None)
+
+    def tearDown(self):
+        sys.path[:] = self.path
+        for m in ("fake_ejs", "fake_ytdlp"):
+            sys.modules.pop(m, None)
+        self.tmp.cleanup()
+
+    def publish(self, name, version, module, needs=None, body=None):
+        meta = f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n"
+        requires = [f'yt-dlp-ejs=={needs}; extra == "default"'] if needs else []
+        meta += "".join(f"Requires-Dist: {r}\n" for r in requires)
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr(f"{module}/__init__.py", body or f"V = '{version}'")
+            z.writestr(f"{name.replace('-', '_')}-{version}.dist-info/METADATA", meta)
+        url = f"https://files.pythonhosted.org/{name}-{version}-py3-none-any.whl"
+        self.files[url] = buf.getvalue()
+        info = {"info": {"version": version, "requires_dist": requires}, "urls": [{
+            "packagetype": "bdist_wheel", "filename": url.split("/")[-1], "url": url,
+            "digests": {"sha256": hashlib.sha256(buf.getvalue()).hexdigest()}}]}
+        self.files[f"https://pypi.org/pypi/{name}/json"] = json.dumps(info).encode()
+        self.files[f"https://pypi.org/pypi/{name}/{version}/json"] = json.dumps(info).encode()
+
+    def fetch(self, url, progress=None):
+        return self.files[url]
+
+    def active(self):
+        return tuple(self.loader.versions()[n]["version"] for n in ("yt-dlp", "yt-dlp-ejs"))
+
+    def test_both_are_updated_together(self):
+        self.assertEqual(("1.0", "0.1"), self.active())
+        self.publish("yt-dlp-ejs", "0.2", "fake_ejs")
+        self.publish("yt-dlp", "2.0", "fake_ytdlp", "0.2")
+        self.loader._update("yt-dlp", None)
+        self.assertEqual(("2.0", "0.2"), self.active())
+        self.assertIsNone(self.loader.pair_problem())
+
+    def test_broken_yt_dlp_rolls_both_back(self):
+        self.publish("yt-dlp-ejs", "0.2", "fake_ejs")
+        self.publish("yt-dlp", "2.0", "fake_ytdlp", "0.2", "raise RuntimeError('bad')")
+        with self.assertRaises(LoaderError):
+            self.loader._update("yt-dlp", None)
+        self.assertEqual(("1.0", "0.1"), self.active())
+        self.assertEqual("1.0", self.loader.module("yt-dlp").V)
+        self.assertIsNone(self.loader.pair_problem())
+
+    def test_mismatch_is_refused_and_detected(self):
+        self.publish("yt-dlp", "2.0", "fake_ytdlp", "9.9")
+        with self.assertRaises(LoaderError):
+            self.loader.install("yt-dlp")  # on its own, without the ejs it names
+        self.loader.state["yt-dlp-ejs"] = {"active": None}
+        self.assertIn("needs yt-dlp-ejs 0.1", self.loader.pair_problem())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -92,6 +93,21 @@ fun MainScreen(state: UiState, vm: MainViewModel) {
     val context = LocalContext.current
     var showDetails by rememberSaveable { mutableStateOf(false) }
 
+    state.playlist?.let { list ->
+        AlertDialog(
+            onDismissRequest = vm::dismissPlaylist,
+            title = { Text("Download the whole playlist?") },
+            text = { Text("\"${list.title}\" has ${list.count} videos. This can use a lot of data and storage.") },
+            confirmButton = { TextButton(onClick = { vm.download("all") }) { Text("Download all ${list.count}") } },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = vm::dismissPlaylist) { Text("Cancel") }
+                    TextButton(onClick = { vm.download("first") }) { Text("Only the first") }
+                }
+            },
+        )
+    }
+
     Scaffold { padding ->
         Column(
             modifier = Modifier
@@ -128,7 +144,7 @@ fun MainScreen(state: UiState, vm: MainViewModel) {
                     },
                     enabled = !state.busy,
                 ) { Text("Paste") }
-                Button(onClick = vm::download, enabled = !state.busy && !state.updating) { Text("Download") }
+                Button(onClick = { vm.download() }, enabled = !state.busy && !state.updating) { Text("Download") }
             }
 
             state.info?.let { info ->

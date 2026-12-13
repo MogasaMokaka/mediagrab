@@ -48,6 +48,15 @@ def _smoke_yt_dlp():
     return yt_dlp.version.__version__
 
 
+def _ejs_wanted(requires):
+    """The yt-dlp-ejs version named in yt-dlp's requirements, or None."""
+    for req in requires or []:
+        m = re.match(r"yt-dlp-ejs==([0-9A-Za-z.]+)", req)
+        if m:
+            return m[1]
+    return None
+
+
 def _smoke_ejs():
     import yt_dlp_ejs
     return getattr(yt_dlp_ejs, "version", "ok")
@@ -139,16 +148,29 @@ class Loader:
                 sys.path.insert(0, self._dir(name, v))
         importlib.invalidate_caches()
 
-    def _bundled_version(self, name):
-        if not self.packages[name][1]:
-            return None
+    def _distribution(self, name, version=None):
+        """Package metadata of a downloaded version, or of the bundled one."""
         try:
             from importlib.metadata import distributions
             prefix = os.path.abspath(self.root) + os.sep
-            paths = [p for p in sys.path if not os.path.abspath(p or ".").startswith(prefix)]
-            return next((d.version for d in distributions(name=name, path=paths)), None)
+            paths = ([self._dir(name, version)] if version else
+                     [p for p in sys.path if not os.path.abspath(p or ".").startswith(prefix)])
+            return next(iter(distributions(name=name, path=paths)), None)
         except Exception:
             return None
+
+    def _bundled_version(self, name):
+        dist = self._distribution(name) if self.packages[name][1] else None
+        return dist.version if dist else None
+
+    def pair_problem(self):
+        """yt-dlp needs one exact yt-dlp-ejs version. Returns a message when the active two do not match."""
+        if "yt-dlp" not in self.packages or "yt-dlp-ejs" not in self.packages:
+            return None
+        dist = self._distribution("yt-dlp", self._active("yt-dlp"))
+        wanted = _ejs_wanted(dist.requires if dist else None)
+        have = self._active("yt-dlp-ejs") or self._bundled_version("yt-dlp-ejs")
+        return f"yt-dlp needs yt-dlp-ejs {wanted}, but {have} is active" if wanted and wanted != have else None
 
     def activate(self):
         """Puts the active versions on sys.path. Called once when the engine starts."""
@@ -158,11 +180,17 @@ class Loader:
                 bundled = self._bundled_version(name)
                 if v and bundled and version_key(bundled) >= version_key(v):
                     self._set(name, None)  # an app update shipped the same or a newer version
+            if self.pair_problem():  # the bundled two always match
+                self._set("yt-dlp", None)
+                self._set("yt-dlp-ejs", None)
             self._apply_path()
 
     def _smoke(self, name):
         self._purge(name)
         self._apply_path()
+        problem = self.pair_problem() if name == "yt-dlp" else None
+        if problem:
+            raise RuntimeError(problem)
         return self.packages[name][2]()
 
     def _rollback(self, name, previous):
@@ -301,20 +329,20 @@ class Loader:
         current = self.versions()[name]["version"]
         if current and version_key(latest) <= version_key(current):
             return f"{current} is up to date"
-        ejs_before = dict(self.state.get("yt-dlp-ejs", {}))
-        if name == "yt-dlp" and "yt-dlp-ejs" in self.packages:
-            # yt-dlp only works with the exact yt-dlp-ejs version it names.
-            for req in meta["info"].get("requires_dist") or []:
-                m = re.match(r"yt-dlp-ejs==([0-9A-Za-z.]+)", req)
-                if m and m[1] != self.versions()["yt-dlp-ejs"]["version"]:
-                    self.install("yt-dlp-ejs", m[1], progress)
-                    break
+        before = json.dumps(self.state)
         try:
+            if name == "yt-dlp" and "yt-dlp-ejs" in self.packages:
+                # yt-dlp only works with the exact yt-dlp-ejs version it names, so both move together.
+                wanted = _ejs_wanted(meta["info"].get("requires_dist"))
+                if wanted and wanted != self.versions()["yt-dlp-ejs"]["version"]:
+                    self.install("yt-dlp-ejs", wanted, progress)
             self.install(name, progress=progress, meta=meta)
-        except LoaderError:
-            if name == "yt-dlp" and self.state.get("yt-dlp-ejs", {}) != ejs_before:
-                self._set("yt-dlp-ejs", ejs_before.get("active"), ejs_before.get("previous"))
-                self._purge("yt-dlp-ejs")
-                self._apply_path()
-            raise
+        except LoaderError as e:
+            # Go back to the exact set of versions that worked before.
+            self.state = json.loads(before)
+            self._write_state()
+            for p in self.packages:
+                self._purge(p)
+            self._apply_path()
+            raise LoaderError(e.kind, f"{latest} was not installed, staying on {current or 'nothing'} ({e})") from e
         return f"updated {current or 'nothing'} -> {latest}"

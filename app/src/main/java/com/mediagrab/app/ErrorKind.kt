@@ -9,6 +9,11 @@ enum class ErrorKind(val id: String, val message: String) {
     LOGIN_EXPIRED("login_expired", "Instagram login expired, log in again."),
     PRIVATE("private", "This post is private."),
     DELETED("deleted", "This post was deleted or does not exist."),
+    AGE("age", "This video is age-restricted and needs a login, which the app does not use."),
+    MEMBERS("members", "This video is for channel members only."),
+    LIVE("live", "This video is live or has not started yet. Try again after it has ended."),
+    BOT("bot", "YouTube is asking to confirm you're not a bot. Wait a while, or try another network."),
+    REGION("region", "This video is not available in your country."),
     BLOCKED("blocked", "The site blocked this request. Wait a while and try again."),
     ENGINE_FAILURE("engine", "The download engine failed. See Details for the full log.");
 

@@ -38,6 +38,9 @@ data class DownloadResult(val saved: Int, val count: Int, val failed: List<Int>)
 
 data class EnginePackage(val name: String, val version: String?, val source: String)
 
+/** The link is a whole playlist; the user has to choose before anything is downloaded. */
+class PlaylistFound(val title: String, val count: Int) : Exception("Playlist")
+
 class EngineException(val kind: String, val raw: String, val log: List<String>) : Exception(raw)
 
 /** Thin Kotlin wrapper around app/src/main/python/engine.py. Every call runs on Dispatchers.IO. */
@@ -53,7 +56,7 @@ class Engine(private val context: Context) {
             val t0 = SystemClock.elapsedRealtime()
             if (!Python.isStarted()) Python.start(AndroidPlatform(context.applicationContext))
             val engine = Python.getInstance().getModule("engine")
-            engine.callAttr("init", context.filesDir.absolutePath)
+            engine.callAttr("init", context.filesDir.absolutePath, context.applicationInfo.nativeLibraryDir)
             module = engine
             val ms = SystemClock.elapsedRealtime() - t0
             Log.i(TAG, "Engine cold start: $ms ms")
@@ -91,13 +94,18 @@ class Engine(private val context: Context) {
         return json.keys().asSequence().associateWith { json.getString(it) }
     }
 
-    suspend fun analyze(url: String, settings: AppSettings, callback: EngineCallback): PostInfo {
+    /** [playlist] is the answer to [PlaylistFound]: "all" or "first". */
+    suspend fun analyze(
+        url: String, settings: AppSettings, callback: EngineCallback, playlist: String? = null,
+    ): PostInfo {
         val opts = JSONObject().put("cap", settings.maxQuality.cap)
+        if (playlist != null) opts.put("playlist", playlist)
         if ("instagr" in url.lowercase()) {
             settings.instagramCookies?.let { opts.put("cookies", it) }
             settings.instagramUserAgent?.let { opts.put("user_agent", it) }
         }
         val json = call("analyze", url, opts.toString(), callback).orThrow()
+        json.optJSONObject("playlist")?.let { throw PlaylistFound(it.getString("title"), it.getInt("count")) }
         val items = json.getJSONArray("items")
         val types = List(items.length()) { items.getJSONObject(it).getString("type") }
         return PostInfo(

@@ -33,6 +33,7 @@ data class UiState(
     val busy: Boolean = false,
     val stage: String = "",
     val info: PostInfo? = null,
+    val playlist: PlaylistFound? = null,
     val showProgress: Boolean = false,
     val fraction: Float? = null,
     val progressText: String = "",
@@ -171,7 +172,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         override fun onItem(json: String): Boolean = saveItem(JSONObject(json))
     }
 
-    fun download() {
+    fun dismissPlaylist() = _state.update { it.copy(playlist = null) }
+
+    /** [playlist]: "all" or "first" once the user has answered the playlist question. */
+    fun download(playlist: String? = null) {
         if (_state.value.busy || _state.value.updating) return
         val url = UrlExtractor.firstUrl(_state.value.input)
         if (url == null) {
@@ -185,7 +189,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         _state.update {
             it.copy(
-                busy = true, error = null, success = null, info = null,
+                busy = true, error = null, success = null, info = null, playlist = null,
                 showProgress = false, fraction = null, progressText = "", stage = "Reading link…",
             )
         }
@@ -193,7 +197,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val workDir = File(getApplication<Application>().cacheDir, "downloads/${System.currentTimeMillis()}")
             try {
-                val info = engine.analyze(url, settings, Callback())
+                val info = engine.analyze(url, settings, Callback(), playlist)
                 log("Post: ${info.platform} by ${info.author}: ${Formatters.counts(info.photos, info.videos)}")
                 _state.update { it.copy(info = info, stage = "Downloading…", showProgress = true, fraction = 0f) }
 
@@ -202,6 +206,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val seconds = (SystemClock.elapsedRealtime() - t0) / 1000.0
                 log("Finished: ${result.saved}/${result.count} in ${"%.1f".format(Locale.US, seconds)} s")
                 showResult(result, MediaStoreSaver.album(info.platform))
+            } catch (e: PlaylistFound) {
+                log("Playlist with ${e.count} videos: asking first")
+                _state.update { it.copy(busy = false, stage = "", playlist = e) }
             } catch (e: EngineException) {
                 e.log.forEach { log(it) }
                 log("Engine error (${e.kind}): ${e.raw}")

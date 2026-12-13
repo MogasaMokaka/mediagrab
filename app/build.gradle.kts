@@ -46,6 +46,14 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    packaging {
+        jniLibs {
+            // Sets extractNativeLibs=true: libqjs.so is a program and must exist as a real file to be run.
+            useLegacyPackaging = true
+            keepDebugSymbols += "**/libqjs.so" // already stripped; keep the recorded SHA-256 valid
+        }
+    }
+
     buildFeatures {
         compose = true
     }

@@ -105,9 +105,29 @@ class RoutingTest(unittest.TestCase):
             "https://www.instagram.com/p/abc/": "gallery", "https://www.instagram.com/reel/abc/": "ytdlp",
             "https://x.com/a/status/1": "gallery", "https://www.facebook.com/a/videos/1": "ytdlp",
             "https://www.facebook.com/photo/?fbid=1": "gallery", "https://www.threads.com/@a/post/b": "threads",
-            "https://vimeo.com/1": "ytdlp",
+            "https://vimeo.com/1": "ytdlp", "https://youtu.be/abc": "ytdlp",
         }.items():
             self.assertEqual(name, engine.route(url)[0], url)
+
+
+class YouTubeTest(unittest.TestCase):
+    def test_link_kinds(self):
+        for url, kind in {
+            "https://www.youtube.com/playlist?list=PL1": "list", "https://m.youtube.com/playlist?si=a&list=PL1": "list",
+            "https://www.youtube.com/watch?v=a&list=PL1": "video", "https://youtu.be/a?list=PL1": "video",
+            "https://www.youtube.com/shorts/a": "video", "https://www.youtube.com/live/a": "video",
+            "https://www.youtube.com/@nasa": "feed", "https://www.youtube.com/@nasa/shorts": "feed",
+            "https://www.youtube.com/@nasa/live": "video", "https://www.youtube.com/": "feed",
+        }.items():
+            got = "list" if engine._YT_LIST.search(url) else "feed" if engine._YT_FEED.search(url) else "video"
+            self.assertEqual(kind, got, url)
+
+    def test_live_is_refused(self):
+        for status in ("is_live", "is_upcoming", "post_live"):
+            with self.assertRaises(engine.EngineError) as c:
+                engine._check_live({"live_status": status})
+            self.assertEqual("live", c.exception.kind)
+        engine._check_live({"live_status": "was_live"})
 
 
 class HelpersTest(unittest.TestCase):
@@ -161,6 +181,12 @@ class HelpersTest(unittest.TestCase):
             "You've been blocked by network security": "blocked", "KeyError: 'formats'": "engine",
             "Failed to resolve 'x.com'": "network", "": "engine",
             "Account authentication is required. Use --cookies": "login",
+            "Sign in to confirm you\u2019re not a bot. Use --cookies": "bot",
+            "Sign in to confirm your age. This video may be inappropriate for some users.": "age",
+            "Join this channel to get access to members-only content": "members",
+            "The uploader has not made this video available in your country": "region",
+            "This live event will begin in 3 hours.": "live", "Premieres in 2 days": "live",
+            "Private video. Sign in if you've been granted access": "private",
         }.items():
             self.assertEqual(kind, engine.classify(text), text)
 
