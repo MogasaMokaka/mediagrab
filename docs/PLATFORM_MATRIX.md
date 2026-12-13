@@ -23,9 +23,14 @@ album changes, with the same resolutions. For those, the app read the size and c
 | Instagram | 5-photo carousel, logged in | https://www.instagram.com/p/BoHk1haB5tM/ | Works | 5 JPEG, 1080x1080 | In order, in one album. Sizes read by the app, full decode not checked |
 | Instagram | Expired login | same post, with a fake session | Correct message | none | "Instagram login expired, log in again." |
 | Instagram | Mixed carousel, logged in | | Not tested yet | | |
-| YouTube | Video | https://www.youtube.com/watch?v=jNQXAC9IVRw | **Fails** (Phase 1 result) | none | Needs a JavaScript runtime |
+| YouTube | Video, 5.5 min | https://www.youtube.com/watch?v=_T8cn2J13-4 | Works, flaky | 1920x1080 H.264 + AAC, 76 MB | The first try hit YouTube's "not a bot" check, a later try worked. Sizes read by the app only |
+| YouTube | Short | https://www.youtube.com/shorts/myZ9kn9MIWQ | Works | 1080x1920 H.264 + AAC, 19 MB | Downloaded in 13 s. Also tested with the signed 0.3.0 release |
+| YouTube | Music video | https://www.youtube.com/watch?v=60ItHLz5WEA | Works | 1920x1080 H.264 + AAC, 42 MB | Downloaded in 15 s. Sizes read by the app only |
+| YouTube | Long video, 26 min | https://www.youtube.com/watch?v=ynBIjTkaJZA | Works | 1920x1080 H.264 + AAC, 257 MB | Downloaded in 156 s with the signed 0.3.0 release. Plays in Samsung's player |
+| YouTube | Playlist, 2 videos | https://www.youtube.com/playlist?list=PLav47HAVZMjlPZSKtsGMQItVVAjaq-WQe | Works | 2 files, 1920x1080 H.264 + AAC | The app asks first. Sizes read by the app only |
+| YouTube | Age-restricted, region-blocked, private, deleted, live | several | Correct message | none | Members-only videos show "not available", because YouTube says nothing more |
 
 ## Not tested
 
-- A vertical video that offers 1080x1920. Unit tests cover the choice, but no test post offered that size.
+- X with the signed release: the VPN that X needs on this network was off.
 - Threads carousels, Facebook photo posts, Pinterest carousels and Reddit videos.

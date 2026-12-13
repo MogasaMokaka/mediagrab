@@ -2,6 +2,31 @@
 
 Per-platform results are in [PLATFORM_MATRIX.md](PLATFORM_MATRIX.md).
 
+## Phase 4 (versions 0.3.0 and 0.3.1)
+
+- **Release APK:** 24.9 MB, shrunk with R8, arm64-v8a only. The debug APK is 58 MB.
+- **Engine updates, tested on the phone:** gallery-dl 1.32.21 updated itself to 1.32.22 at app start.
+- **Rollback, tested on the phone:** the active version was damaged on disk, and the app went back to the previous one.
+- **Retry, tested on the phone:** with a damaged engine and no previous version, the app fetched a new engine and
+  downloaded the post by itself.
+- The bad checksum and offline cases for engine updates are covered by unit tests only.
+- **App update, tested on the phone:** 0.3.0 found, checked and installed 0.3.1 from GitHub after the user confirmed. The
+  quality setting survived. With no internet the app said so, and a wrong checksum was refused.
+- **Stale checksum:** GitHub's download servers can keep serving an old file for some minutes after it is replaced. The
+  app then refuses the update until the servers catch up. Never replace files in a release; publish a new version.
+
+## Phase 3: YouTube
+
+- **JavaScript:** YouTube needs a JavaScript runtime. quickjs-ng 0.18.0 is built by `tools/build-qjs.ps1`, shipped as
+  `libqjs.so` and started by yt-dlp. Android allows this because the file is in the app's native library folder, which
+  needs `extractNativeLibs=true`.
+- **Cost:** solving the challenge took about 16 s the first time and about 7 s once the parsed player was cached. The cache
+  uses a private yt-dlp setting that is off by default. If yt-dlp removes it, YouTube is only slower.
+- **When YouTube changes:** yt-dlp and yt-dlp-ejs update together from PyPI, daily on Wi-Fi or after an engine error,
+  and roll back together. A new app version is needed only if quickjs-ng itself becomes too old.
+- **Bot check:** it appeared once, and the same video worked minutes later.
+- **Account cookies:** yt-dlp supports them, but the app does not use them because they can get the account blocked.
+
 ## Phase 2 (version 0.2.0)
 
 - **Packages:** gallery-dl is no longer in the APK. `engine_loader.py` downloads its wheel from PyPI, checks the SHA-256,
