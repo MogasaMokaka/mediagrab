@@ -2,6 +2,9 @@ package com.mediagrab.app
 
 import android.app.Application
 import android.content.Context
+import android.graphics.BitmapFactory
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
@@ -236,13 +239,40 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         val name = item.getString("name")
         val bytes = file.length()
+        val real = realFormat(file, ext)
         val uri = MediaStoreSaver.save(getApplication(), file, name, ext, item.getString("platform"))
         file.delete()
-        log("Saved item ${item.getInt("index")}: $name.$ext (${Formatters.bytes(bytes)}) -> $uri")
+        log("Saved item ${item.getInt("index")}: $name.$ext ($real, ${Formatters.bytes(bytes)}) -> $uri")
         true
     } catch (e: Exception) {
         log("Saving failed: ${e.stackTraceToString()}")
         false
+    }
+
+    /** Width, height and codec read from the file itself, so the log shows what was really saved. */
+    private fun realFormat(file: File, ext: String): String = try {
+        if (Formatters.mime(ext).startsWith("image/")) {
+            val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.path, o)
+            "${o.outWidth}x${o.outHeight} ${o.outMimeType}"
+        } else {
+            val ex = MediaExtractor()
+            try {
+                ex.setDataSource(file.path)
+                (0 until ex.trackCount).map { ex.getTrackFormat(it) }.joinToString(" + ") { f ->
+                    val mime = f.getString(MediaFormat.KEY_MIME).orEmpty()
+                    if (mime.startsWith("video/")) {
+                        "${f.getInteger(MediaFormat.KEY_WIDTH)}x${f.getInteger(MediaFormat.KEY_HEIGHT)} $mime"
+                    } else {
+                        mime
+                    }
+                }
+            } finally {
+                ex.release()
+            }
+        }
+    } catch (e: Exception) {
+        "format not readable"
     }
 
     private fun fail(message: String) {

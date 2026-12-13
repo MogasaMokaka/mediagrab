@@ -18,7 +18,7 @@ class AppSettings(context: Context) {
 
     var maxQuality: MaxQuality
         get() = MaxQuality.entries.firstOrNull { it.name == prefs.getString("max_quality", null) } ?: MaxQuality.P1080
-        set(value) = prefs.edit { putString("max_quality", value.name) }
+        set(value) = prefs.edit(commit = true) { putString("max_quality", value.name) }
 
     val instagramLoggedIn: Boolean get() = cookieFile.exists()
     val instagramCookies: String? get() = if (cookieFile.exists()) cookieFile.readText() else null

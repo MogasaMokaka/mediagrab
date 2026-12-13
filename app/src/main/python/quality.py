@@ -7,6 +7,14 @@ def short_side(f):
     return min(w, h) if w and h else (h or w)
 
 
+def describe(formats, video, cap):
+    """One log line: what the site offered and what was picked."""
+    sizes = sorted({short_side(f) for f in formats or [] if f.get("vcodec") != "none" and short_side(f)})
+    offered = ", ".join(f"{s}p" for s in sizes) or "sizes not listed"
+    got = f"{video.get('width') or '?'}x{video.get('height') or '?'} {video.get('vcodec') or 'codec not listed'}"
+    return f"quality: limit {f'{cap}p' if cap else 'none'}; offered {offered}; picked {got}"
+
+
 def _codec_rank(f):
     v = (f.get("vcodec") or "").lower()
     if not v or v.startswith(("avc", "h264")):

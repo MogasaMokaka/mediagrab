@@ -10,11 +10,12 @@ import java.io.File
 /**
  * Copies a finished download into the shared media collection, one album per platform.
  * Uses MediaStore with IS_PENDING, so no storage permission is needed on Android 10+ (minSdk 29).
- * Pictures/ accepts both photos and videos, so a mixed post stays together in one album.
+ * Pictures/ accepts both photos and videos, so a mixed post stays together in one album. The album name starts with
+ * "MediaGrab" because Samsung Gallery merges albums that share a name.
  */
 object MediaStoreSaver {
 
-    fun album(platform: String) = "${Environment.DIRECTORY_PICTURES}/MediaGrab/$platform"
+    fun album(platform: String) = "${Environment.DIRECTORY_PICTURES}/MediaGrab $platform"
 
     fun save(context: Context, source: File, name: String, ext: String, platform: String): Uri {
         val mime = Formatters.mime(ext)

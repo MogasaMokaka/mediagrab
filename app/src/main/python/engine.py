@@ -248,6 +248,7 @@ def _yt_item(ydl, info, cap):
     video, audio = quality.pick(info.get("formats"), cap)
     if video is None:
         return None
+    ydl.params["logger"].info(quality.describe(info["formats"], video, cap))
     return {"source": "ytdlp", "type": "video", "ydl": ydl, "info": info, "video": video, "audio": audio,
             "ext": video.get("ext") or "mp4", "width": video.get("width"), "height": video.get("height")}
 
@@ -342,6 +343,26 @@ def _manifest_item(url, kw, opts, log):
                           "extractor_key": "Generic", "webpage_url": url}, opts["cap"])
 
 
+def _known_size(url, kw):
+    """Width and height from the post data, or from the address (X puts /1080x1440/ in it)."""
+    size = {k: kw[k] for k in ("width", "height") if isinstance(kw.get(k), int) and kw[k] > 0}
+    if len(size) < 2 and (m := re.search(r"/(\d{2,5})x(\d{2,5})/", url)):
+        size = {"width": int(m[1]), "height": int(m[2])}
+    return size
+
+
+def _smaller_x_video(tweet_id, index, opts, log, attempts=3):
+    for attempt in range(1, attempts + 1):
+        try:
+            ydl = _ydl(log, opts)
+            _, entries = _extract(ydl, f"https://x.com/i/web/status/{tweet_id}", log)
+            return _yt_item(ydl, entries[index], opts["cap"])
+        except Exception as e:
+            log.warning(f"smaller versions not readable (attempt {attempt}): {e}")
+            time.sleep(attempt)
+    return None
+
+
 def _gallery_item(url, kw, session, opts, log, videos_before):
     """One engine item for one gallery-dl file, or None for things we do not save (music, text)."""
     ext = (kw.get("extension") or "").lower()
@@ -356,15 +377,17 @@ def _gallery_item(url, kw, session, opts, log, videos_before):
     kind = "video" if ext in VIDEO_EXT else "image" if ext in IMAGE_EXT else None
     if kind is None or not url.startswith("http"):
         return None
-    size = {k: kw[k] for k in ("width", "height") if isinstance(kw.get(k), int)}
-    if kind == "video" and kw.get("tweet_id") and opts["cap"] and quality.short_side(size) > opts["cap"]:
+    size = _known_size(url, kw)
+    if kind == "video" and kw.get("tweet_id") and opts["cap"] and "/tweet_video/" not in url:
         # gallery-dl only offers X's largest file; yt-dlp also knows the smaller ones.
-        try:
-            ydl = _ydl(log, opts)
-            _, entries = _extract(ydl, f"https://x.com/i/web/status/{kw['tweet_id']}", log)
-            return _yt_item(ydl, entries[videos_before], opts["cap"])
-        except Exception as e:
-            log.warning(f"could not read smaller versions: {e}")
+        short = quality.short_side(size)
+        log.info(f"quality: limit {opts['cap']}p; X's largest file is {f'{short}p' if short else 'of unknown size'}")
+        if not short or short > opts["cap"]:
+            item = _smaller_x_video(kw["tweet_id"], videos_before, opts, log)
+            if item:
+                return item
+            if short:
+                raise EngineError("network", f"Only the {short}p version could be read, which is above the limit")
     fallback = kw.get("_fallback") or ()
     return {"source": "http", "type": kind, "url": url, "ext": "jpg" if ext == "jpeg" else ext, "session": session,
             "headers": dict(kw.get("_http_headers") or {}),

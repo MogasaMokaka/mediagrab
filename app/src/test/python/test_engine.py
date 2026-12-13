@@ -26,8 +26,32 @@ class QualityTest(unittest.TestCase):
         self.assertEqual("720", self.ids(f, 720)[0])
         self.assertEqual("2160", self.ids(f, 0)[0])
 
-    def test_vertical_video_uses_short_side(self):
-        self.assertEqual("v1080", self.ids([fmt("v720", 1280), fmt("v1080", 1920)])[0])
+    def test_vertical_1080x1920_is_kept(self):
+        f = [{**fmt(f"v{w}", h), "width": w} for w, h in ((576, 1024), (720, 1280), (1080, 1920), (1440, 2560))]
+        self.assertEqual("v1080", self.ids(f)[0])
+        self.assertEqual("v720", self.ids(f, 720)[0])
+        self.assertEqual("v1440", self.ids(f, 1440)[0])
+
+    def test_square(self):
+        f = [{**fmt(str(s), s), "width": s} for s in (540, 720, 1080, 1440)]
+        self.assertEqual("1080", self.ids(f)[0])
+
+    def test_landscape(self):
+        f = [self.wide(str(h), h, acodec="mp4a") for h in (360, 720, 1080, 1440)]
+        self.assertEqual("1080", self.ids(f)[0])
+
+    def test_nothing_at_1080_takes_closest_below(self):
+        f = [self.wide(str(h), h, acodec="mp4a") for h in (480, 720, 1440, 2160)]
+        self.assertEqual("720", self.ids(f)[0])
+
+    def test_resolution_beats_codec_and_bitrate(self):
+        self.assertEqual("big", self.ids([{**fmt("big", 1920, "hevc", tbr=500), "width": 1080},
+                                          {**fmt("small", 1280, "h264", tbr=9000), "width": 720}])[0])
+
+    def test_describe(self):
+        f = [{**fmt("a", 1280), "width": 720}, {**fmt("b", 1920), "width": 1080}]
+        self.assertEqual("quality: limit 1080p; offered 720p, 1080p; picked 1080x1920 avc1",
+                         quality.describe(f, f[1], 1080))
 
     def test_everything_above_cap_takes_smallest(self):
         self.assertEqual("1440", self.ids([self.wide("1440", 1440, acodec="mp4a"),
@@ -92,6 +116,27 @@ class HelpersTest(unittest.TestCase):
         self.assertEqual("nasa_AbC_01", names[0])
         self.assertEqual(names, sorted(names))
         self.assertEqual("a_1_001", engine.item_name("a", 1, 1, 100))
+
+    def test_known_size(self):
+        url = "https://video.twimg.com/amplify_video/1/vid/avc1/1080x1440/a.mp4"
+        self.assertEqual({"width": 1080, "height": 1440}, engine._known_size(url, {"width": 0, "height": 0}))
+        self.assertEqual({"width": 5, "height": 6}, engine._known_size(url, {"width": 5, "height": 6}))
+        self.assertEqual({}, engine._known_size("https://video.twimg.com/a.mp4", {}))
+
+    def test_x_limit_applies_even_without_size_data(self):
+        log, found = engine._Log(), {"source": "ytdlp"}
+        original = engine._smaller_x_video
+        try:
+            url, kw = "https://video.twimg.com/vid/avc1/1080x1440/a.mp4", {"extension": "mp4", "tweet_id": 1}
+            engine._smaller_x_video = lambda *a: found
+            self.assertIs(found, engine._gallery_item(url, kw, None, {"cap": 720}, log, 0))
+            self.assertEqual("http", engine._gallery_item(url, kw, None, {"cap": 1080}, log, 0)["source"])
+            self.assertEqual("http", engine._gallery_item(url, kw, None, {"cap": 0}, log, 0)["source"])
+            engine._smaller_x_video = lambda *a: None
+            with self.assertRaises(engine.EngineError):
+                engine._gallery_item(url, kw, None, {"cap": 720}, log, 0)
+        finally:
+            engine._smaller_x_video = original
 
     def test_safe_name(self):
         self.assertEqual("a_b_c", engine.safe_name("a/b:c"))
