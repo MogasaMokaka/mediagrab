@@ -248,7 +248,7 @@ class Loader:
         except ValueError as e:
             raise LoaderError("integrity", f"PyPI sent unreadable data for {name}") from e
         except Exception as e:
-            raise LoaderError("network", f"Could not reach PyPI for {name}: {e}") from e
+            raise LoaderError("network", f"could not reach PyPI, check the connection ({e.__class__.__name__})") from e
 
     def install(self, name, version=None, progress=None, meta=None):
         """Installs and activates a version (default: latest). Returns the version now in use."""
@@ -286,7 +286,7 @@ class Loader:
         except LoaderError:
             raise
         except Exception as e:
-            raise LoaderError("network", f"Could not download {name}: {e}") from e
+            raise LoaderError("network", f"could not download {name} ({e.__class__.__name__})") from e
         if hashlib.sha256(data).hexdigest() != sha:
             raise LoaderError("integrity", f"{name}: the download does not match its SHA-256, not installed")
         tmp = target + ".tmp"

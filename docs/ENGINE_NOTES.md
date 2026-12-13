@@ -2,6 +2,14 @@
 
 Per-platform results are in [PLATFORM_MATRIX.md](PLATFORM_MATRIX.md).
 
+## Version 0.3.2
+
+- **Lost sound:** AAC sound often starts slightly before time zero. `VideoMuxer.kt` took the negative time for the end of the
+  track and saved the video without sound. It affected Pinterest and some Instagram videos. Now all tracks are shifted to
+  start at zero, and losing the whole sound track is an error instead of passing silently.
+- **Threads:** profile pictures and topic icons were saved as photos. Only images of type `-15` are post photos.
+- **Debug builds** use the app id `com.mediagrab.app.debug`, so they install beside the signed app.
+
 ## Phase 4 (versions 0.3.0 and 0.3.1)
 
 - **Release APK:** 24.9 MB, shrunk with R8, arm64-v8a only. The debug APK is 58 MB.
@@ -9,7 +17,8 @@ Per-platform results are in [PLATFORM_MATRIX.md](PLATFORM_MATRIX.md).
 - **Rollback, tested on the phone:** the active version was damaged on disk, and the app went back to the previous one.
 - **Retry, tested on the phone:** with a damaged engine and no previous version, the app fetched a new engine and
   downloaded the post by itself.
-- The bad checksum and offline cases for engine updates are covered by unit tests only.
+- **Bad checksum and offline, tested on the phone with the debug build:** a download with one changed byte was refused, and with
+  no internet nothing changed. Both times the old version kept working, and the next update succeeded.
 - **App update, tested on the phone:** 0.3.0 found, checked and installed 0.3.1 from GitHub after the user confirmed. The
   quality setting survived. With no internet the app said so, and a wrong checksum was refused.
 - **Stale checksum:** GitHub's download servers can keep serving an old file for some minutes after it is replaced. The

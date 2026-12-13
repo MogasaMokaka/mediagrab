@@ -15,7 +15,7 @@ enum class ErrorKind(val id: String, val message: String) {
     LIVE("live", "This video is live or has not started yet. Try again after it has ended."),
     BOT("bot", "YouTube is asking to confirm you're not a bot. Wait a while, or try another network."),
     REGION("region", "This video is not available in your country."),
-    UNAVAILABLE("unavailable", "The site says this video is not available. It may be members-only, blocked or removed."),
+    UNAVAILABLE("unavailable", "The site says this post is not available. It may be private, members-only, blocked or removed."),
     BLOCKED("blocked", "The site blocked this request. Wait a while and try again."),
     ENGINE_FAILURE("engine", "The download engine failed. See Details for the full log.");
 

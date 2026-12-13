@@ -220,6 +220,8 @@ class ThreadsTest(unittest.TestCase):
         html = ('<img src="https://s.cdninstagram.com/v/t51.2885-19/me.jpg" alt="someone">'
                 '<img src="https://s.cdninstagram.com/v/t51.82787-15/1.jpg?a=1&amp;b=2">'
                 '<video controls><source src="https://s.cdninstagram.com/o1/2.mp4"></video>'
+                '<img src="https://s.cdninstagram.com/v/t51.82787-19/new_style_me.jpg" alt="someone">'
+                '<img src="https://s.cdninstagram.com/v/t1.6435-9/topic.png">'
                 '<img src="https://static.example/icon.png">')
         items, author = threads.parse(html)
         self.assertEqual([("image", "https://s.cdninstagram.com/v/t51.82787-15/1.jpg?a=1&b=2"),

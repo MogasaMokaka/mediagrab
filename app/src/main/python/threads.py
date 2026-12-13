@@ -5,6 +5,10 @@ from html.parser import HTMLParser
 
 URL_RE = re.compile(r"https?://(?:www\.)?threads\.(?:com|net)/(?:@([\w.]+)/post|t)/([\w-]+)", re.I)
 
+# The type in the address: -15 is a photo of a post, -19 a profile picture, -9 a topic icon.
+_PHOTO = re.compile(r"/t\d+\.\d+-15/")
+_AVATAR = re.compile(r"/t\d+\.\d+-19/")
+
 
 class _Embed(HTMLParser):
     def __init__(self):
@@ -24,9 +28,9 @@ class _Embed(HTMLParser):
         elif tag == "source" and self.video:
             self._add("video", src)
         elif tag == "img":
-            if "/t51.2885-19/" in src:  # profile pictures
+            if _AVATAR.search(src):
                 self.author = a.get("alt") or self.author
-            elif "cdninstagram.com/" in src or "fbcdn.net/" in src:
+            elif _PHOTO.search(src) and ("cdninstagram.com/" in src or "fbcdn.net/" in src):
                 self._add("image", src)
 
     def handle_endtag(self, tag):
@@ -49,5 +53,7 @@ def fetch(url, session):
     page = f"https://www.threads.com/@{user}/post/{code}" if user else f"https://www.threads.com/t/{code}"
     r = session.get(page + "/embed", timeout=20, headers={"Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"})
     r.raise_for_status()
+    if "Thread not available" in r.text:
+        raise ValueError("Threads says: content isn't available")
     items, author = parse(r.text)
     return user or author or "threads", code, items

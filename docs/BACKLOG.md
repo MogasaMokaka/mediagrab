@@ -2,9 +2,8 @@
 
 Deferred work and things that are not proven yet.
 
-- **Instagram mixed post:** a post with both photos and videos has not been tested. A 5-photo post works.
-- **Untested:** the "Import cookies.txt" button, Threads carousels and Pinterest carousels.
-- **Engine loader:** bad hash and offline are only unit-tested. They need a real test on the phone.
+- **Instagram 1080p:** some videos have 1080p only as VP9, so the app saves 720p H.264. VP9 cannot be joined with AAC sound.
+- **Untested:** the "Import cookies.txt" button. The signed app keeps the login private, so no test file could be made from it.
 - **YouTube bot check:** it can come back at any time. There is no fix apart from waiting or changing network.
 - **YouTube speed:** the JavaScript step takes 7 to 16 s per video.
 - **X:** it needs a VPN on the test network, which probably explains the slow X downloads.
