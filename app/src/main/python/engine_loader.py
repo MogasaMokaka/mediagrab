@@ -94,7 +94,7 @@ class Loader:
         self.root = root
         self.packages = packages or PACKAGES
         self.fetch = fetch
-        self.ask_first = set(ask_first)  # never downloaded until the user agreed, see allow()
+        self.ask_first = set(ask_first)  # never downloaded or used until the user agreed, see allow()
         self.lock = threading.RLock()
         os.makedirs(root, exist_ok=True)
         self.state = self._read_state()
@@ -217,6 +217,8 @@ class Loader:
         """Imports a package; downloads it first if missing, and rolls back if it is broken."""
         mod = self.packages[name][0]
         with self.lock:
+            if name in self.ask_first:
+                raise LoaderError("consent", f"{name} is not used without the user's agreement")
             if mod in sys.modules:
                 return sys.modules[mod]
             if not self._active(name) and not self.packages[name][1]:

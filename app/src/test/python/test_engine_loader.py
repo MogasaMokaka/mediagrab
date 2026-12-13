@@ -86,11 +86,13 @@ class LoaderTest(unittest.TestCase):
         self.loader.allow("fakepkg", True)
         self.assertEqual("1.0", self.loader.module("fakepkg").VERSION)
 
-    def test_installed_copy_works_without_consent_but_is_not_updated(self):
+    def test_copy_from_an_older_app_version_also_needs_consent(self):
         self.loader.install("fakepkg")
         self.loader.allow("fakepkg", False)
         self.pypi.publish("2.0", wheel("VERSION = '2.0'"))
         self.assertIn("skipped", self.loader._update("fakepkg", None))
+        self.assert_kind("consent", self.loader.module, "fakepkg")
+        self.loader.allow("fakepkg", True)
         self.assertEqual("1.0", self.loader.module("fakepkg").VERSION)
 
     def test_remove_deletes_everything(self):

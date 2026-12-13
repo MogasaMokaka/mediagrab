@@ -237,7 +237,7 @@ fun MainScreen(state: UiState, vm: MainViewModel) {
 fun GalleryDlDialog(reason: ConsentReason, vm: MainViewModel) {
     val links = LocalUriHandler.current
     AlertDialog(
-        onDismissRequest = vm::cancelGalleryDl,
+        onDismissRequest = { vm.answerGalleryDl(ConsentAnswer.DISMISSED) },
         title = { Text("Download gallery-dl?") },
         text = {
             Column {
@@ -252,8 +252,8 @@ fun GalleryDlDialog(reason: ConsentReason, vm: MainViewModel) {
                 TextButton(onClick = { links.openUri(GALLERY_DL_LICENCE) }) { Text("Licence") }
             }
         },
-        confirmButton = { TextButton(onClick = vm::acceptGalleryDl) { Text("Download") } },
-        dismissButton = { TextButton(onClick = vm::cancelGalleryDl) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = { vm.answerGalleryDl(ConsentAnswer.DOWNLOAD_TAPPED) }) { Text("Download") } },
+        dismissButton = { TextButton(onClick = { vm.answerGalleryDl(ConsentAnswer.CANCEL_TAPPED) }) { Text("Cancel") } },
     )
 }
 

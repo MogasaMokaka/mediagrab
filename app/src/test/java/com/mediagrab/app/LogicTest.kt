@@ -129,9 +129,34 @@ class GalleryConsentTest {
     }
 
     @Test
-    fun cancel() {
-        assertEquals(GalleryConsent.DECLINED, GalleryConsent.NOT_ASKED.cancelled(ConsentReason.LINK))
-        assertEquals(GalleryConsent.NOT_ASKED, GalleryConsent.NOT_ASKED.cancelled(ConsentReason.UPDATE))
-        assertEquals(GalleryConsent.DECLINED, GalleryConsent.DECLINED.cancelled(ConsentReason.UPDATE))
+    fun onlyATapOnDownloadIsAgreement() {
+        for (before in listOf(GalleryConsent.NOT_ASKED, GalleryConsent.DECLINED)) {
+            for (reason in ConsentReason.entries) {
+                for (answer in ConsentAnswer.entries) {
+                    val agreed = before.after(answer, reason) == GalleryConsent.ACCEPTED
+                    assertEquals("$before $reason $answer", answer == ConsentAnswer.DOWNLOAD_TAPPED, agreed)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun backOrTappingOutsideSavesNothing() {
+        for (before in GalleryConsent.entries) {
+            for (reason in ConsentReason.entries) assertEquals(before, before.after(ConsentAnswer.DISMISSED, reason))
+        }
+    }
+
+    @Test
+    fun cancelIsRememberedForLinksOnly() {
+        val start = GalleryConsent.NOT_ASKED
+        assertEquals(GalleryConsent.DECLINED, start.after(ConsentAnswer.CANCEL_TAPPED, ConsentReason.LINK))
+        assertEquals(start, start.after(ConsentAnswer.CANCEL_TAPPED, ConsentReason.UPDATE))
+    }
+
+    @Test
+    fun noQuestionIsOpenAndNothingIsAgreedByDefault() {
+        assertNull(UiState().consent)
+        assertFalse(GalleryConsent.of(null).mayDownload)
     }
 }

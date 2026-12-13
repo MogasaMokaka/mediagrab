@@ -9,8 +9,15 @@ enum class GalleryConsent(val mode: String) {
 
     val mayDownload: Boolean get() = this == ACCEPTED
 
-    /** The state after "Cancel". Cancelling "Update engine" is not an answer about links, so those still ask once. */
-    fun cancelled(reason: ConsentReason): GalleryConsent = if (reason == ConsentReason.LINK) DECLINED else this
+    /**
+     * What to save after the dialog closes. Only a tap on "Download" ever gives [ACCEPTED].
+     * Cancelling "Update engine" is not an answer about links, so those still ask once.
+     */
+    fun after(answer: ConsentAnswer, reason: ConsentReason): GalleryConsent = when (answer) {
+        ConsentAnswer.DOWNLOAD_TAPPED -> ACCEPTED
+        ConsentAnswer.CANCEL_TAPPED -> if (reason == ConsentReason.LINK) DECLINED else this
+        ConsentAnswer.DISMISSED -> this
+    }
 
     companion object {
         fun of(name: String?): GalleryConsent = entries.firstOrNull { it.name == name } ?: NOT_ASKED
@@ -19,6 +26,9 @@ enum class GalleryConsent(val mode: String) {
 
 /** What the user was doing when the question came up. */
 enum class ConsentReason { LINK, UPDATE }
+
+/** How the dialog was closed. [DISMISSED] is the back button or a tap outside it. Turning the phone keeps it open. */
+enum class ConsentAnswer { DOWNLOAD_TAPPED, CANCEL_TAPPED, DISMISSED }
 
 const val GALLERY_DL_SOURCE = "https://github.com/mikf/gallery-dl"
 const val GALLERY_DL_LICENCE = "https://github.com/mikf/gallery-dl/blob/master/LICENSE"

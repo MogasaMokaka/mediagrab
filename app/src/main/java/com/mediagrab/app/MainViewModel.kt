@@ -185,20 +185,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         else _state.update { it.copy(consent = ConsentReason.UPDATE) }
     }
 
-    fun acceptGalleryDl() {
+    fun answerGalleryDl(answer: ConsentAnswer) {
         val reason = _state.value.consent ?: return
-        settings.galleryConsent = GalleryConsent.ACCEPTED
-        log("gallery-dl: the user agreed to the download")
+        settings.galleryConsent = settings.galleryConsent.after(answer, reason)
+        log("gallery-dl question: $answer")
         _state.update { it.copy(consent = null) }
-        if (reason == ConsentReason.LINK) download() else startEngineUpdate()
-    }
-
-    fun cancelGalleryDl() {
-        val reason = _state.value.consent ?: return
-        settings.galleryConsent = settings.galleryConsent.cancelled(reason)
-        log("gallery-dl: the user cancelled the download")
-        _state.update { it.copy(consent = null) }
-        if (reason == ConsentReason.LINK) download() // yt-dlp can still get the videos
+        when {
+            answer == ConsentAnswer.DISMISSED -> Unit
+            reason == ConsentReason.LINK -> download() // after Cancel, yt-dlp can still get the videos
+            answer == ConsentAnswer.DOWNLOAD_TAPPED -> startEngineUpdate()
+        }
     }
 
     fun removeGalleryDl() {
