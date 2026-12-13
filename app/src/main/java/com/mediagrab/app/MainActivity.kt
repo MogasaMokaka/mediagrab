@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { MediaGrabTheme { MainScreen() } }
+        setContent { MediaGrabTheme { App() } }
     }
 }
 
@@ -78,8 +78,17 @@ fun MediaGrabTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-fun MainScreen(vm: MainViewModel = viewModel()) {
+fun App(vm: MainViewModel = viewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
+    when (state.screen) {
+        Screen.MAIN -> MainScreen(state, vm)
+        Screen.SETTINGS -> SettingsScreen(state, vm)
+        Screen.INSTAGRAM_LOGIN -> InstagramLoginScreen(vm)
+    }
+}
+
+@Composable
+fun MainScreen(state: UiState, vm: MainViewModel) {
     val context = LocalContext.current
     var showDetails by rememberSaveable { mutableStateOf(false) }
 
@@ -92,7 +101,13 @@ fun MainScreen(vm: MainViewModel = viewModel()) {
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("MediaGrab", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "MediaGrab", modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
+                )
+                TextButton(onClick = { vm.open(Screen.SETTINGS) }) { Text("Settings") }
+            }
 
             OutlinedTextField(
                 value = state.input,
@@ -113,7 +128,7 @@ fun MainScreen(vm: MainViewModel = viewModel()) {
                     },
                     enabled = !state.busy,
                 ) { Text("Paste") }
-                Button(onClick = vm::download, enabled = !state.busy) { Text("Download") }
+                Button(onClick = vm::download, enabled = !state.busy && !state.updating) { Text("Download") }
             }
 
             state.info?.let { info ->
@@ -136,9 +151,11 @@ fun MainScreen(vm: MainViewModel = viewModel()) {
                         Column {
                             Text(info.title, maxLines = 3, overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.titleSmall)
-                            listOfNotNull(info.uploader, info.extractor).joinToString(" · ")
-                                .takeIf { it.isNotBlank() }
-                                ?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                            Text(
+                                listOf(info.author, info.platform, Formatters.counts(info.photos, info.videos))
+                                    .filter { it.isNotBlank() }.joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
                         }
                     }
                 }

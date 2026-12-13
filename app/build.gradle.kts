@@ -27,8 +27,8 @@ android {
         applicationId = "com.mediagrab.app"
         minSdk = 29
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -56,14 +56,20 @@ chaquopy {
         version = "3.13"
         if (hostPython != null) buildPython(hostPython)
         pip {
-            install("yt-dlp")
-            install("gallery-dl")
+            // Pinned so a rebuild never changes the engine by surprise.
+            install("yt-dlp==2026.12.12")
+            install("yt-dlp-ejs==0.9.0")
+            install("requests==2.34.2")
+            install("certifi==2026.11.20")
+            install("urllib3==2.8.0")
+            install("idna==3.22")
+            install("charset-normalizer==3.5.3")
             // Optional yt-dlp extras; results are recorded in docs/ENGINE_NOTES.md.
-            install("brotli")
-            install("pycryptodomex")
-            install("mutagen")
-            install("websockets")
-            install("yt-dlp-ejs")
+            install("brotli==1.1.0")
+            install("pycryptodomex==3.21.0")
+            install("mutagen==1.48.1")
+            install("websockets==17.4")
+            // gallery-dl (GPL-2.0-only) must not be bundled: engine_loader.py fetches it on the device.
         }
     }
 }
@@ -83,3 +89,14 @@ dependencies {
 
     testImplementation(libs.junit)
 }
+
+// Runs the Python unit tests on the computer as part of "gradlew test".
+val pythonTest by tasks.registering(Exec::class) {
+    group = "verification"
+    description = "Runs the engine's Python unit tests"
+    workingDir = file("src/test/python")
+    environment("PYTHONPATH", file("src/main/python").absolutePath)
+    environment("PYTHONDONTWRITEBYTECODE", "1")
+    commandLine(hostPython ?: "python", "-m", "unittest")
+}
+tasks.matching { it.name == "test" }.configureEach { dependsOn(pythonTest) }

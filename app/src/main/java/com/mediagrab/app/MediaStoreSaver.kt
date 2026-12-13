@@ -8,22 +8,27 @@ import android.provider.MediaStore
 import java.io.File
 
 /**
- * Copies a finished download from the app cache into the shared Movies/MediaGrab collection.
- * Uses MediaStore with IS_PENDING, so no storage permission is needed on Android 10+ (minSdk 29)
- * and the video shows up in the gallery as soon as IS_PENDING is cleared.
+ * Copies a finished download into the shared media collection, one album per platform.
+ * Uses MediaStore with IS_PENDING, so no storage permission is needed on Android 10+ (minSdk 29).
+ * Pictures/ accepts both photos and videos, so a mixed post stays together in one album.
  */
 object MediaStoreSaver {
 
-    const val RELATIVE_DIR = "MediaGrab"
+    fun album(platform: String) = "${Environment.DIRECTORY_PICTURES}/MediaGrab/$platform"
 
-    fun saveVideo(context: Context, source: File, displayName: String, mime: String): Uri {
+    fun save(context: Context, source: File, name: String, ext: String, platform: String): Uri {
+        val mime = Formatters.mime(ext)
         val resolver = context.contentResolver
-        val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val collection = if (mime.startsWith("video/")) {
+            MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        } else {
+            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        }
         val values = ContentValues().apply {
-            put(MediaStore.Video.Media.DISPLAY_NAME, displayName)
-            put(MediaStore.Video.Media.MIME_TYPE, mime)
-            put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/$RELATIVE_DIR")
-            put(MediaStore.Video.Media.IS_PENDING, 1)
+            put(MediaStore.MediaColumns.DISPLAY_NAME, "$name.$ext")
+            put(MediaStore.MediaColumns.MIME_TYPE, mime)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, album(platform))
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val uri = resolver.insert(collection, values)
             ?: throw IllegalStateException("MediaStore refused to create an entry")
@@ -31,14 +36,12 @@ object MediaStoreSaver {
             val out = resolver.openOutputStream(uri)
                 ?: throw IllegalStateException("Could not open MediaStore output stream")
             out.use { o -> source.inputStream().use { it.copyTo(o, 256 * 1024) } }
-            val done = ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }
+            val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
             resolver.update(uri, done, null, null)
         } catch (e: Exception) {
             resolver.delete(uri, null, null)
             throw e
         }
-        // Remove the cache copy only after the gallery copy is complete.
-        source.delete()
         return uri
     }
 }

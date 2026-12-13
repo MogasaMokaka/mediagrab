@@ -20,19 +20,35 @@ object Formatters {
     fun speed(bytesPerSecond: Double): String =
         if (bytesPerSecond < 0 || bytesPerSecond.isNaN()) "" else bytes(bytesPerSecond.toLong()) + "/s"
 
-    /** Fraction 0..1, or null when the total size is unknown. */
-    fun fraction(downloaded: Long, total: Long): Float? =
-        if (total <= 0) null else (downloaded.toFloat() / total).coerceIn(0f, 1f)
+    fun percent(fraction: Float): String = "${(fraction * 100).toInt()}%"
 
-    fun percent(fraction: Float?): String =
-        if (fraction == null) "" else "${(fraction * 100).toInt()}%"
+    /** Progress of the whole post, 0..1. Item [index] counts from 1; [itemFraction] < 0 means unknown. */
+    fun overall(index: Int, count: Int, itemFraction: Double): Float =
+        if (count <= 0) 0f else ((index - 1 + itemFraction.coerceIn(0.0, 1.0)) / count).toFloat().coerceIn(0f, 1f)
 
-    /** Lower-case MIME type for a file extension, defaulting to mp4 video. */
-    fun videoMime(ext: String?): String = when (ext?.lowercase()) {
+    /** "6 photos, 2 videos" */
+    fun counts(photos: Int, videos: Int): String = listOfNotNull(
+        plural(photos, "photo"),
+        plural(videos, "video"),
+    ).joinToString(", ")
+
+    private fun plural(n: Int, word: String): String? = when (n) {
+        0 -> null
+        1 -> "1 $word"
+        else -> "$n ${word}s"
+    }
+
+    /** MIME type for a file extension, defaulting to mp4 video. */
+    fun mime(ext: String?): String = when (ext?.lowercase()) {
+        "jpg", "jpeg" -> "image/jpeg"
+        "png" -> "image/png"
+        "webp" -> "image/webp"
+        "gif" -> "image/gif"
+        "heic" -> "image/heic"
+        "avif" -> "image/avif"
         "webm" -> "video/webm"
         "mkv" -> "video/x-matroska"
         "mov" -> "video/quicktime"
-        "3gp" -> "video/3gpp"
         else -> "video/mp4"
     }
 }

@@ -11,31 +11,34 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.File
 
 /** Called from Python (engine.py) on the download thread. */
 interface EngineCallback {
-    fun onProgress(downloaded: Long, total: Long, speed: Double, eta: Long)
     fun onLog(line: String)
+    fun onStage(text: String)
+
+    /** [index] counts from 1; [fraction] is -1 when the size is unknown. */
+    fun onProgress(index: Int, count: Int, fraction: Double, done: Long, total: Long, speed: Double)
+
+    /** One finished file as JSON. Returns false when it could not be saved. */
+    fun onItem(json: String): Boolean
 }
 
-data class MediaInfo(
+data class PostInfo(
+    val platform: String,
     val title: String,
+    val author: String,
     val thumbnail: String?,
-    val uploader: String?,
-    val extractor: String?,
-    val durationSec: Double?,
+    val photos: Int,
+    val videos: Int,
 )
 
-data class DownloadResult(
-    val file: java.io.File,
-    val title: String,
-    val ext: String,
-    val bytes: Long,
-    val elapsedSec: Double?,
-    val summary: String,
-)
+data class DownloadResult(val saved: Int, val count: Int, val failed: List<Int>)
 
-class EngineException(val raw: String, val log: List<String>) : Exception(raw)
+data class EnginePackage(val name: String, val version: String?, val source: String)
+
+class EngineException(val kind: String, val raw: String, val log: List<String>) : Exception(raw)
 
 /** Thin Kotlin wrapper around app/src/main/python/engine.py. Every call runs on Dispatchers.IO. */
 class Engine(private val context: Context) {
@@ -43,68 +46,75 @@ class Engine(private val context: Context) {
     private val startLock = Mutex()
     @Volatile private var module: PyObject? = null
 
-    /** Starts Python and imports engine (and yt-dlp). Returns cold-start time in ms (0 if already warm). */
+    /** Starts Python and the engine loader. Returns cold-start time in ms (0 if already warm). */
     suspend fun warmUp(): Long = withContext(Dispatchers.IO) {
         startLock.withLock {
             if (module != null) return@withLock 0L
             val t0 = SystemClock.elapsedRealtime()
             if (!Python.isStarted()) Python.start(AndroidPlatform(context.applicationContext))
-            module = Python.getInstance().getModule("engine")
+            val engine = Python.getInstance().getModule("engine")
+            engine.callAttr("init", context.filesDir.absolutePath)
+            module = engine
             val ms = SystemClock.elapsedRealtime() - t0
             Log.i(TAG, "Engine cold start: $ms ms")
             ms
         }
     }
 
-    private suspend fun engine(): PyObject {
+    private suspend fun call(name: String, vararg args: Any?): JSONObject = withContext(Dispatchers.IO) {
         warmUp()
-        return module!!
+        JSONObject(module!!.callAttr(name, *args).toString())
     }
 
-    suspend fun versions(): String = withContext(Dispatchers.IO) {
-        engine().callAttr("versions").toString()
-    }
-
-    suspend fun getInfo(url: String): MediaInfo = withContext(Dispatchers.IO) {
-        val json = JSONObject(engine().callAttr("get_info", url).toString())
-        if (!json.optBoolean("ok")) throw json.toEngineException()
-        MediaInfo(
-            title = json.optString("title").ifBlank { "Untitled" },
-            thumbnail = json.optStringOrNull("thumbnail"),
-            uploader = json.optStringOrNull("uploader"),
-            extractor = json.optStringOrNull("extractor"),
-            durationSec = if (json.isNull("duration")) null else json.optDouble("duration"),
-        )
-    }
-
-    suspend fun download(url: String, outDir: java.io.File, callback: EngineCallback): DownloadResult =
-        withContext(Dispatchers.IO) {
-            val json = JSONObject(
-                engine().callAttr("download", url, outDir.absolutePath, callback).toString()
-            )
-            if (!json.optBoolean("ok")) throw json.toEngineException()
-            val file = java.io.File(json.getString("filepath"))
-            DownloadResult(
-                file = file,
-                title = json.optString("title").ifBlank { file.nameWithoutExtension },
-                ext = json.optString("ext").ifBlank { file.extension },
-                bytes = json.optLong("bytes", file.length()),
-                elapsedSec = if (json.isNull("elapsed")) null else json.optDouble("elapsed"),
-                summary = "format=${json.optString("format_id")} " +
-                    "${json.optString("width")}x${json.optString("height")} " +
-                    "vcodec=${json.optString("vcodec")} acodec=${json.optString("acodec")}",
-            )
-        }
-
-    private fun JSONObject.optStringOrNull(key: String): String? =
-        if (isNull(key)) null else optString(key).ifBlank { null }
-
-    private fun JSONObject.toEngineException(): EngineException {
+    private fun JSONObject.orThrow(): JSONObject {
+        if (optBoolean("ok")) return this
         val log = buildList {
             optJSONArray("log")?.let { arr -> for (i in 0 until arr.length()) add(arr.getString(i)) }
             optString("trace").takeIf { it.isNotBlank() }?.let { add(it) }
         }
-        return EngineException(optString("error", "Unknown engine error"), log)
+        throw EngineException(optString("kind", "engine"), optString("error", "Unknown engine error"), log)
+    }
+
+    suspend fun versions(): JSONObject = call("versions")
+
+    suspend fun packages(): List<EnginePackage> {
+        val json = versions().getJSONObject("packages")
+        return json.keys().asSequence().map { name ->
+            val p = json.getJSONObject(name)
+            EnginePackage(name, if (p.isNull("version")) null else p.getString("version"), p.getString("source"))
+        }.toList()
+    }
+
+    /** Package name to a short result, e.g. "1.2 is up to date". */
+    suspend fun update(callback: EngineCallback): Map<String, String> {
+        val json = call("update_engine", callback).orThrow().getJSONObject("result")
+        return json.keys().asSequence().associateWith { json.getString(it) }
+    }
+
+    suspend fun analyze(url: String, settings: AppSettings, callback: EngineCallback): PostInfo {
+        val opts = JSONObject().put("cap", settings.maxQuality.cap)
+        if ("instagr" in url.lowercase()) {
+            settings.instagramCookies?.let { opts.put("cookies", it) }
+            settings.instagramUserAgent?.let { opts.put("user_agent", it) }
+        }
+        val json = call("analyze", url, opts.toString(), callback).orThrow()
+        val items = json.getJSONArray("items")
+        val types = List(items.length()) { items.getJSONObject(it).getString("type") }
+        return PostInfo(
+            platform = json.getString("platform"),
+            title = json.getString("title"),
+            author = json.optString("author"),
+            thumbnail = if (json.isNull("thumbnail")) null else json.getString("thumbnail"),
+            photos = types.count { it == "image" },
+            videos = types.count { it == "video" },
+        )
+    }
+
+    /** Downloads the post found by the last [analyze]. */
+    suspend fun download(outDir: File, callback: EngineCallback): DownloadResult {
+        val json = call("download", outDir.absolutePath, callback).orThrow()
+        val failed = json.getJSONArray("failed")
+        return DownloadResult(json.getInt("saved"), json.getInt("count"), List(failed.length()) { failed.getInt(it) })
     }
 
     companion object {

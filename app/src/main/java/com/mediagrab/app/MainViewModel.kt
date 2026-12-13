@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
@@ -15,30 +16,42 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+enum class Screen { MAIN, SETTINGS, INSTAGRAM_LOGIN }
+
 data class UiState(
+    val screen: Screen = Screen.MAIN,
     val input: String = "",
     val busy: Boolean = false,
     val stage: String = "",
-    val info: MediaInfo? = null,
+    val info: PostInfo? = null,
     val showProgress: Boolean = false,
     val fraction: Float? = null,
     val progressText: String = "",
     val error: String? = null,
     val success: String? = null,
     val log: List<String> = emptyList(),
+    val maxQuality: MaxQuality = MaxQuality.P1080,
+    val packages: List<EnginePackage> = emptyList(),
+    val updating: Boolean = false,
+    val updateText: String = "",
+    val instagramLoggedIn: Boolean = false,
+    val instagramText: String = "",
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val engine = Engine(app)
-    private val _state = MutableStateFlow(UiState())
+    private val settings = AppSettings(app)
+    private val _state = MutableStateFlow(
+        UiState(maxQuality = settings.maxQuality, instagramLoggedIn = settings.instagramLoggedIn)
+    )
     val state: StateFlow<UiState> = _state.asStateFlow()
-    private val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.US)
 
     init {
         // Start Python in the background so the first Download press is fast.
@@ -47,16 +60,116 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val ms = engine.warmUp()
                 log("Engine cold start: $ms ms")
                 log("Versions: ${engine.versions()}")
-            } catch (e: Throwable) {
+            } catch (e: Exception) {
                 log("Engine failed to start: ${e.stackTraceToString()}")
             }
+            refreshPackages()
         }
     }
 
     fun onInputChange(text: String) = _state.update { it.copy(input = text) }
 
+    fun open(screen: Screen) = _state.update { it.copy(screen = screen) }
+
+    // --- settings --------------------------------------------------------------------------------
+
+    fun setMaxQuality(value: MaxQuality) {
+        settings.maxQuality = value
+        _state.update { it.copy(maxQuality = value) }
+    }
+
+    private suspend fun refreshPackages() = try {
+        val packages = engine.packages()
+        _state.update { it.copy(packages = packages) }
+    } catch (e: Exception) {
+        log("Could not read engine versions: ${e.message}")
+    }
+
+    fun updateEngine() {
+        if (_state.value.busy || _state.value.updating) return
+        _state.update { it.copy(updating = true, updateText = "Checking for updates…") }
+        viewModelScope.launch {
+            val text = try {
+                engine.update(object : Callback() {
+                    override fun onStage(text: String) = _state.update { it.copy(updateText = text) }
+                }).entries.joinToString("\n") { "${it.key}: ${it.value}" }
+            } catch (e: Exception) {
+                "Update failed: ${e.message}"
+            }
+            log(text)
+            refreshPackages()
+            _state.update { it.copy(updating = false, updateText = text) }
+        }
+    }
+
+    /** Never log the cookies themselves. */
+    fun saveInstagram(cookies: String, userAgent: String?) {
+        settings.saveInstagram(cookies, userAgent)
+        log("Instagram login saved")
+        _state.update {
+            it.copy(instagramLoggedIn = true, instagramText = "Logged in.", screen = Screen.SETTINGS, error = null)
+        }
+    }
+
+    fun importCookies(uri: Uri) {
+        viewModelScope.launch {
+            val cookies = withContext(Dispatchers.IO) { readCookies(uri) }
+            if (cookies != null) {
+                saveInstagram(cookies, null)
+            } else {
+                _state.update { it.copy(instagramText = "No Instagram login found in that file.") }
+            }
+        }
+    }
+
+    private fun readCookies(uri: Uri): String? = try {
+        getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
+            val buffer = ByteArray(MAX_COOKIE_FILE)
+            var size = 0
+            while (size < buffer.size) {
+                val n = input.read(buffer, size, buffer.size - size)
+                if (n < 0) break
+                size += n
+            }
+            InstagramCookies.fromFile(String(buffer, 0, size))
+        }
+    } catch (e: Exception) {
+        log("Cookie file could not be read: ${e.javaClass.simpleName}")
+        null
+    }
+
+    fun logOutInstagram() {
+        settings.clearInstagram()
+        clearWebViewCookies()
+        _state.update { it.copy(instagramLoggedIn = false, instagramText = "Logged out on this phone.") }
+    }
+
+    // --- download --------------------------------------------------------------------------------
+
+    private open inner class Callback : EngineCallback {
+        override fun onLog(line: String) = log(line)
+        override fun onStage(text: String) = _state.update { it.copy(stage = text) }
+        override fun onProgress(index: Int, count: Int, fraction: Double, done: Long, total: Long, speed: Double) {}
+        override fun onItem(json: String): Boolean = false
+    }
+
+    private inner class DownloadCallback : Callback() {
+        override fun onProgress(index: Int, count: Int, fraction: Double, done: Long, total: Long, speed: Double) {
+            val overall = if (count == 1 && fraction < 0) null else Formatters.overall(index, count, fraction)
+            val text = listOf(
+                if (count > 1) "$index/$count" else "",
+                overall?.let { Formatters.percent(it) }.orEmpty(),
+                Formatters.speed(speed),
+                if (total > 0) "${Formatters.bytes(done)} / ${Formatters.bytes(total)}" else Formatters.bytes(done),
+            ).filter { it.isNotBlank() }.joinToString("  ·  ")
+            _state.update { it.copy(fraction = overall, progressText = text) }
+        }
+
+        override fun onItem(json: String): Boolean = saveItem(JSONObject(json))
+    }
+
     fun download() {
-        if (_state.value.busy) return
+        if (_state.value.busy || _state.value.updating) return
         val url = UrlExtractor.firstUrl(_state.value.input)
         if (url == null) {
             _state.update { it.copy(error = ErrorKind.NO_URL.message, success = null) }
@@ -77,63 +190,68 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val workDir = File(getApplication<Application>().cacheDir, "downloads/${System.currentTimeMillis()}")
             try {
-                val info = engine.getInfo(url)
-                log("Info: title=\"${info.title}\" extractor=${info.extractor} uploader=${info.uploader}")
-                _state.update { it.copy(info = info, stage = "Downloading…", showProgress = true) }
+                val info = engine.analyze(url, settings, Callback())
+                log("Post: ${info.platform} by ${info.author}: ${Formatters.counts(info.photos, info.videos)}")
+                _state.update { it.copy(info = info, stage = "Downloading…", showProgress = true, fraction = 0f) }
 
                 val t0 = SystemClock.elapsedRealtime()
-                val result = engine.download(url, workDir, object : EngineCallback {
-                    override fun onProgress(downloaded: Long, total: Long, speed: Double, eta: Long) {
-                        val f = Formatters.fraction(downloaded, total)
-                        val text = listOf(
-                            Formatters.percent(f),
-                            Formatters.speed(speed),
-                            if (total > 0) "${Formatters.bytes(downloaded)} / ${Formatters.bytes(total)}"
-                            else Formatters.bytes(downloaded),
-                        ).filter { it.isNotBlank() }.joinToString("  ·  ")
-                        _state.update { it.copy(fraction = f, progressText = text) }
-                    }
-
-                    override fun onLog(line: String) = log(line)
-                })
-                val wallSec = (SystemClock.elapsedRealtime() - t0) / 1000.0
-                val avg = result.bytes / (result.elapsedSec?.takeIf { it > 0 } ?: wallSec)
-                log("Downloaded ${Formatters.bytes(result.bytes)} in ${"%.1f".format(Locale.US, wallSec)} s " +
-                    "(transfer avg ${Formatters.speed(avg)}) ${result.summary}")
-
-                _state.update { it.copy(stage = "Saving to gallery…", fraction = 1f) }
-                val uri = withContext(Dispatchers.IO) {
-                    MediaStoreSaver.saveVideo(
-                        getApplication(), result.file, result.file.name, Formatters.videoMime(result.ext)
-                    )
-                }
-                log("Saved to Movies/${MediaStoreSaver.RELATIVE_DIR}: ${result.file.name} -> $uri")
-                _state.update {
-                    it.copy(
-                        busy = false, stage = "", showProgress = false,
-                        success = "Saved to Movies/${MediaStoreSaver.RELATIVE_DIR}",
-                    )
-                }
+                val result = engine.download(workDir, DownloadCallback())
+                val seconds = (SystemClock.elapsedRealtime() - t0) / 1000.0
+                log("Finished: ${result.saved}/${result.count} in ${"%.1f".format(Locale.US, seconds)} s")
+                showResult(result, MediaStoreSaver.album(info.platform))
             } catch (e: EngineException) {
                 e.log.forEach { log(it) }
-                log("Engine error: ${e.raw}")
-                fail(ErrorClassifier.classify(e.raw))
-            } catch (e: Throwable) {
+                log("Engine error (${e.kind}): ${e.raw}")
+                fail(ErrorKind.messageFor(e.kind, url))
+            } catch (e: Exception) {
                 log("Error: ${e.stackTraceToString()}")
-                fail(ErrorClassifier.classify(e.message))
+                fail(ErrorKind.ENGINE_FAILURE.message)
             } finally {
                 withContext(Dispatchers.IO) { workDir.deleteRecursively() }
             }
+            refreshPackages() // gallery-dl may just have been installed
         }
     }
 
-    private fun fail(kind: ErrorKind) {
-        _state.update { it.copy(busy = false, stage = "", showProgress = false, error = kind.message) }
+    private fun showResult(result: DownloadResult, album: String) = _state.update {
+        it.copy(
+            busy = false, stage = "", showProgress = false,
+            success = if (result.count == 1) "Saved to $album" else "Saved ${result.saved} of ${result.count} to $album",
+            error = if (result.failed.isEmpty()) null
+            else "Could not download item ${result.failed.joinToString(", ")}. See Details.",
+        )
+    }
+
+    /** Runs on the engine's thread: joins sound if needed, then copies the file into the gallery. */
+    private fun saveItem(item: JSONObject): Boolean = try {
+        var file = File(item.getString("path"))
+        var ext = item.getString("ext")
+        val audio = if (item.isNull("audio")) null else File(item.getString("audio"))
+        if (audio != null || item.getBoolean("remux")) {
+            val muxed = VideoMuxer.mux(file, audio, File(file.path + "-joined"))
+            file.delete()
+            audio?.delete()
+            file = muxed
+            ext = muxed.extension
+        }
+        val name = item.getString("name")
+        val bytes = file.length()
+        val uri = MediaStoreSaver.save(getApplication(), file, name, ext, item.getString("platform"))
+        file.delete()
+        log("Saved item ${item.getInt("index")}: $name.$ext (${Formatters.bytes(bytes)}) -> $uri")
+        true
+    } catch (e: Exception) {
+        log("Saving failed: ${e.stackTraceToString()}")
+        false
+    }
+
+    private fun fail(message: String) {
+        _state.update { it.copy(busy = false, stage = "", showProgress = false, error = message) }
     }
 
     private fun log(line: String) {
         Log.i(Engine.TAG, line)
-        val stamped = "${timeFmt.format(Date())} $line"
+        val stamped = "${SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())} $line"
         _state.update { it.copy(log = (it.log + stamped).takeLast(MAX_LOG)) }
     }
 
@@ -145,5 +263,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private companion object {
         const val MAX_LOG = 500
+        const val MAX_COOKIE_FILE = 2 * 1024 * 1024
     }
 }

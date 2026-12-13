@@ -1,0 +1,28 @@
+package com.mediagrab.app
+
+/** The short, user-facing error categories. [id] is the "kind" that engine.py reports. */
+enum class ErrorKind(val id: String, val message: String) {
+    NO_URL("no_url", "No link found. Paste a link that starts with http:// or https://."),
+    UNSUPPORTED("unsupported", "This link is not supported. Use a link to a single post."),
+    NO_INTERNET("network", "No internet connection, or the site could not be reached. Check your connection and try again."),
+    LOGIN_REQUIRED("login", "This post can only be seen after logging in."),
+    LOGIN_EXPIRED("login_expired", "Instagram login expired, log in again."),
+    PRIVATE("private", "This post is private."),
+    DELETED("deleted", "This post was deleted or does not exist."),
+    BLOCKED("blocked", "The site blocked this request. Wait a while and try again."),
+    ENGINE_FAILURE("engine", "The download engine failed. See Details for the full log.");
+
+    companion object {
+        fun of(id: String?): ErrorKind = entries.firstOrNull { it.id == id } ?: ENGINE_FAILURE
+
+        /** The message to show, with the next step for Instagram. */
+        fun messageFor(id: String?, url: String): String {
+            val kind = of(id)
+            return if (kind == LOGIN_REQUIRED && "instagram.com" in url.lowercase()) {
+                "Instagram needs a login for this post. Open Settings and log in to Instagram."
+            } else {
+                kind.message
+            }
+        }
+    }
+}
