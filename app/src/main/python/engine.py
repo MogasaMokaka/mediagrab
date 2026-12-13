@@ -107,6 +107,8 @@ def sniff_ext(head, fallback):
 
 
 _KINDS = (
+    # Instagram redirects like this when the session is no longer accepted.
+    ("login", ("redirect to home page", "redirect to login page", "redirect to challenge page")),
     ("unsupported", ("unsupported url", "no suitable extractor", "is not a valid url")),
     ("blocked", ("ip address is blocked", "error 429", "'429", "too many requests", "blocked by network security",
                  "captcha", "rate limit", "challenge")),
@@ -567,11 +569,11 @@ def analyze(url, opts_json="{}", cb=None):
 
 # --- download ------------------------------------------------------------------------------------
 
-def _get_http(item, path):
+def _get_http(item, path, log):
     last = None
     for attempt, url in enumerate([item["url"], item["url"], *item["fallback"]]):
         try:
-            with item["session"].get(url, headers=item["headers"], stream=True, timeout=30) as r:
+            with item["session"].get(url, headers=item["headers"], stream=True, timeout=(8, 30)) as r:
                 r.raise_for_status()
                 total, done, t0 = int(r.headers.get("Content-Length") or 0), 0, time.monotonic()
                 with open(path, "wb") as f:
@@ -588,11 +590,12 @@ def _get_http(item, path):
             return path, None
         except Exception as e:
             last = e
+            log.warning(f"download attempt {attempt + 1} failed: {e.__class__.__name__}")
             time.sleep(0.5 * attempt)
     raise last
 
 
-def _get_ytdlp(item, path):
+def _get_ytdlp(item, path, log):
     ydl, parts = item["ydl"], []
     for tag, fmt in (("v", item["video"]), ("a", item["audio"])):
         if not fmt:
@@ -635,7 +638,7 @@ def download(out_dir, cb):
                     raise EngineError("engine", item["error"])
                 path = os.path.join(out_dir, f"item{n}")
                 get = _get_http if item["source"] == "http" else _get_ytdlp
-                main, audio = _retry(lambda: get(item, path), log)
+                main, audio = _retry(lambda: get(item, path, log), log)
                 ok = cb.onItem(json.dumps({
                     "index": n, "type": item["type"], "ext": item["ext"], "name": item["name"], "path": main,
                     "audio": audio, "remux": quality.is_manifest(item.get("video") or {}),

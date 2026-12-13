@@ -154,7 +154,8 @@ class HelpersTest(unittest.TestCase):
 
     def test_classify(self):
         for text, kind in {
-            "HTTP redirect to login page": "login", "Unsupported URL: x": "unsupported",
+            "HTTP redirect to login page": "login", "HTTP redirect to home page (https://x/)": "login",
+            "HTTP redirect to challenge page": "login", "Unsupported URL: x": "unsupported",
             "AuthRequired: Account credentials required": "login", "This video is private": "private",
             "NotFoundError: Requested post could not be found": "deleted", "HTTP Error 404: Not Found": "deleted",
             "You've been blocked by network security": "blocked", "KeyError: 'formats'": "engine",

@@ -9,14 +9,19 @@ Per-platform results are in [PLATFORM_MATRIX.md](PLATFORM_MATRIX.md).
 - **Loader tests on the phone:** the first-use download worked. A copy relabelled as 1.32.1 was updated to 1.32.22, with the
   old one kept for rollback. Rollback, bad hash and offline cases are covered by unit tests only.
 - **Debug APK:** 66.4 MB.
-- **Album:** `Pictures/MediaGrab/<Platform>` accepted photos and videos, and MediaStore put a mixed post in one album, so
-  `DCIM/` was not needed. Samsung Gallery merges albums that share a name: the phone's other folders called "X" appeared
-  together with MediaGrab's.
+- **Album:** files go to `Pictures/MediaGrab <Platform>`. `Pictures/` accepted photos and videos, and MediaStore put a mixed
+  post in one album, so `DCIM/` was not needed. The first version used `Pictures/MediaGrab/<Platform>`, but Samsung Gallery
+  merges albums that share a name, so "X" appeared together with the phone's other "X" folders.
+- **Quality limit:** it applies to the short side, so 1080x1920 counts as 1080p. An early test with the 720p setting saved a
+  1080p X video. The exact cause was not proven. One gap was found and closed: when X sent no video size, the limit was
+  skipped. The log now shows the limit, the sizes offered (when a site lists them) and what was saved.
+- **Instagram:** an expired session is redirected to the home page, which the app now reports as an expired login.
 - **Joining sound:** sites such as Facebook send picture and sound separately. `VideoMuxer.kt` joins them with Android's
   MediaMuxer, without re-encoding. It cannot join VP9 video with AAC sound, so a ready-made file is used in that case.
 - **Threads:** neither engine supports it, so `threads.py` reads the public embed page.
 - **Reddit:** both engines were refused without a login. No workaround was attempted.
-- **X:** one request on the PC hung and one phone download took 102 s; others took 7 to 12 s.
+- **X:** one request on the PC hung and one phone download took 102 s; others took 7 to 17 s. A later run took 98 s. Stalled connections now
+  give up after 8 s instead of 30 s.
 
 ## Phase 1 (version 0.1.0)
 

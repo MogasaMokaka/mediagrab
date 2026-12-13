@@ -10,7 +10,7 @@ itself through [Chaquopy](https://chaquo.com/chaquopy/). There is no server, acc
 
 ## What it does
 
-- Saves every photo and video of a post, in order, to `Pictures/MediaGrab/<Platform>`.
+- Saves every photo and video of a post, in order, to the album `MediaGrab <Platform>`.
 - Videos: the best quality up to 1080p (you can change the limit in Settings). Photos: the largest size the site offers.
 - Downloads gallery-dl from PyPI the first time it is needed. "Update engine" in Settings updates the engines and goes
   back to the previous version if a new one is broken.
