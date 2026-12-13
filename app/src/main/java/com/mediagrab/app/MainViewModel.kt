@@ -60,6 +60,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     init {
         // Start Python in the background so the first Download press is fast.
         viewModelScope.launch {
+            // Left behind if Android or the user stopped the app during a download.
+            withContext(Dispatchers.IO) { File(app.cacheDir, "downloads").deleteRecursively() }
             try {
                 val ms = engine.warmUp()
                 log("Engine cold start: $ms ms")

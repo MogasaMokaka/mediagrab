@@ -185,10 +185,18 @@ class HelpersTest(unittest.TestCase):
             "Sign in to confirm your age. This video may be inappropriate for some users.": "age",
             "Join this channel to get access to members-only content": "members",
             "The uploader has not made this video available in your country": "region",
+            "This video is not available.": "unavailable", "This video is unavailable": "deleted",
             "This live event will begin in 3 hours.": "live", "Premieres in 2 days": "live",
             "Private video. Sign in if you've been granted access": "private",
         }.items():
             self.assertEqual(kind, engine.classify(text), text)
+
+    def test_most_specific_warning_wins(self):
+        sign_in = "[warn] One or more player clients are being asked to sign in; Use --cookies"
+        private = "[warn] Private video. If the owner has granted you access, please sign in."
+        self.assertEqual(private, engine.most_specific([sign_in, private, "[warn] No video formats found!"]))
+        self.assertEqual("", engine.most_specific(["[info] private", "[warn] No video formats found!"]))
+        self.assertEqual("deleted", engine.classify(engine.most_specific(["[warn] This video is unavailable"])))
 
     def test_cookie_dict(self):
         text = "# Netscape HTTP Cookie File\n#HttpOnly_.instagram.com\tTRUE\t/\tTRUE\t0\tsessionid\tabc\nbroken line\n"

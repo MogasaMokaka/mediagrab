@@ -124,18 +124,26 @@ _KINDS = (
     ("login", ("login", "log in", "sign in", "--cookies", "authrequired", "credentials", "insufficient privileges",
                "401 ", "empty media response", "requested content is not available")),
     ("deleted", ("404", "410 ", "not found", "deleted", "does not exist", "doesn't exist", "no longer available",
-                 "could not be found", "been removed", "video unavailable", "tombstone", "status code 10204")),
+                 "could not be found", "been removed", "video unavailable", "video is unavailable", "tombstone", "status code 10204")),
+    ("unavailable", ("video is not available", "content isn't available")),
     ("network", ("getaddrinfo", "name or service not known", "no address associated", "name resolution",
                  "failed to resolve", "network is unreachable", "connection refused", "connection reset", "timed out",
                  "unable to connect", "failed to establish", "connection aborted", "remote end closed",
                  "max retries exceeded")),
 )
-_PRIORITY = ("login_expired", "bot", "age", "members", "region", "live", "private", "login", "deleted", "blocked", "network", "engine", "unsupported")
+_PRIORITY = ("login_expired", "bot", "age", "members", "region", "live", "private", "login", "deleted", "unavailable", "blocked", "network", "engine",
+             "unsupported")
 
 
 def classify(text):
     text = (text or "").lower().replace("\u2019", "'")
     return next((kind for kind, words in _KINDS if any(w in text for w in words)), "engine")
+
+
+def most_specific(lines):
+    """The warning or error that says most about why a video cannot be downloaded, or ""."""
+    said = [x for x in lines if x.startswith(("[warn]", "[error]")) and classify(x) != "engine"]
+    return min(said, key=lambda x: _PRIORITY.index(classify(x)), default="")
 
 
 class _Log:
@@ -191,6 +199,7 @@ def init(files_dir, native_dir=None):
     _qjs = qjs if os.path.exists(qjs) else None
     _loader = engine_loader.Loader(os.path.join(files_dir, "engine"))
     _loader.activate()
+    _clear_cache(older_than_days=14)
 
 
 def versions():
@@ -231,6 +240,31 @@ def _hook(d):
                   d.get("speed") or -1)
 
 
+def _cache_dir():
+    return os.path.join(_files, "yt-dlp-cache")
+
+
+def _clear_cache(older_than_days=0):
+    for folder, _, names in os.walk(_cache_dir()):
+        for name in names:
+            path = os.path.join(folder, name)
+            if time.time() - os.path.getmtime(path) >= older_than_days * 86400:
+                os.remove(path)
+
+
+def _enable_player_cache():
+    """Keeps YouTube's parsed player script, which saves most of the JS challenge time on later videos.
+
+    yt-dlp has this feature but leaves it off, so this touches a private setting and must never be required.
+    """
+    try:
+        from yt_dlp.extractor.youtube.jsc._builtin.quickjs import QuickJSJCP
+        if hasattr(QuickJSJCP, "_ENABLE_PREPROCESSED_PLAYER_CACHE"):
+            QuickJSJCP._ENABLE_PREPROCESSED_PLAYER_CACHE = True
+    except Exception:
+        pass
+
+
 def _ydl(log, opts):
     """A YoutubeDL whose format is chosen per download through params['mg_format']."""
     ydl = None
@@ -245,7 +279,7 @@ def _ydl(log, opts):
     params = {
         "logger": log, "quiet": True, "noplaylist": True, "noprogress": True, "socket_timeout": 20, "retries": 3,
         "extractor_retries": 1, "format": select, "playlistend": MAX_ITEMS, "overwrites": True, "continuedl": False,
-        "fixup": "never", "progress_hooks": [_hook], "ignore_no_formats_error": True,
+        "fixup": "never", "progress_hooks": [_hook], "ignore_no_formats_error": True, "cachedir": _cache_dir(),
     }
     if _qjs:
         params["js_runtimes"] = {"quickjs": {"path": _qjs}}
@@ -255,6 +289,8 @@ def _ydl(log, opts):
         if opts.get("user_agent"):
             params["http_headers"] = {"User-Agent": opts["user_agent"]}
     ydl = _loader.module("yt-dlp").YoutubeDL(params)
+    if _qjs:
+        _enable_player_cache()
     return ydl
 
 
@@ -323,6 +359,7 @@ def _analyze_ytdlp(url, opts, log, cb):
         return _analyze_playlist(url, opts, log)
     if _YT_FEED.search(url):
         raise EngineError("unsupported", "This is a channel or feed, not a single video")
+    start = len(log.lines)
     ydl = _ydl(log, opts)
     info, entries = _extract(ydl, url, log)
     _check_live(entries[0] if entries else info)
@@ -330,7 +367,11 @@ def _analyze_ytdlp(url, opts, log, cb):
         entries = entries[:1]  # a playlist link is not one post
     items = [i for i in (_yt_item(ydl, e, opts["cap"]) for e in entries) if i]
     if not items:
-        raise EngineError("engine", "No video found in this link")
+        # yt-dlp reports the real reason (bot check, age limit and so on) only as a warning here.
+        reason = most_specific(log.lines[start:])
+        if not reason and any("challenge" in line.lower() for line in log.lines[start:]):
+            _clear_cache()  # in case the saved player script is the problem
+        raise EngineError(classify(reason), reason or "No video found in this link")
     first = entries[0]
     author = first.get("uploader_id") if platform_of(url) == "X" else first.get("uploader") or first.get("channel")
     return {"title": info.get("title") or first.get("title"), "author": author,
