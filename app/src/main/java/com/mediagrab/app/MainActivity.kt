@@ -125,6 +125,7 @@ fun MainScreen(state: UiState, vm: MainViewModel) {
                 )
                 TextButton(onClick = { vm.open(Screen.SETTINGS) }) { Text("Settings") }
             }
+            Text("Version ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall)
 
             UpdateCard(state, vm)
 
