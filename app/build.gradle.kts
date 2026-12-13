@@ -58,6 +58,12 @@ chaquopy {
         pip {
             install("yt-dlp")
             install("gallery-dl")
+            // Optional yt-dlp extras; results are recorded in docs/ENGINE_NOTES.md.
+            install("brotli")
+            install("pycryptodomex")
+            install("mutagen")
+            install("websockets")
+            install("yt-dlp-ejs")
         }
     }
 }
