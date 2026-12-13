@@ -56,8 +56,9 @@ def pick(formats, cap=1080):
             smallest = min(short_side(x[0]) for x in sound)
             allowed = [x for x in sound if short_side(x[0]) == smallest]
 
-    def key(x):
-        f, audio = x
-        return (short_side(f), _codec_rank(f), not is_manifest(f), f.get("tbr") or f.get("vbr") or 0, audio is None)
+    def key(i):
+        f, audio = allowed[i]
+        return (short_side(f), _codec_rank(f), not is_manifest(f), f.get("tbr") or f.get("vbr") or 0, audio is None,
+                i)  # yt-dlp lists formats from worst to best, which decides when a site gives no sizes
 
-    return max(allowed, key=key)
+    return allowed[max(range(len(allowed)), key=key)]

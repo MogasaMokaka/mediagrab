@@ -54,6 +54,13 @@ class QualityTest(unittest.TestCase):
         self.assertEqual("ok", self.ids([fmt("wm", 1920, format_note="watermarked"), fmt("ok", 1280),
                                          fmt("drm", 1920, has_drm=True)])[0])
 
+    def test_unknown_sizes_use_site_order(self):
+        self.assertEqual("hd", self.ids([fmt("sd", None, None, None), fmt("hd", None, None, None)])[0])
+
+    def test_vp9_without_matching_audio_falls_back(self):
+        aac = {"format_id": "aac", "url": "u", "vcodec": "none", "acodec": "mp4a.40.2"}
+        self.assertEqual(("hd", None), self.ids([aac, fmt("hd", None, None, None), self.wide("v", 1080, "vp9")]))
+
     def test_nothing(self):
         self.assertEqual((None, None), quality.pick([]))
 

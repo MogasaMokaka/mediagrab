@@ -1,5 +1,25 @@
 # Engine notes
 
+Per-platform results are in [PLATFORM_MATRIX.md](PLATFORM_MATRIX.md).
+
+## Phase 2 (version 0.2.0)
+
+- **Packages:** gallery-dl is no longer in the APK. `engine_loader.py` downloads its wheel from PyPI, checks the SHA-256,
+  and keeps the current and previous versions in private storage. Bundled Python packages are now pinned.
+- **Loader tests on the phone:** the first-use download worked. A copy relabelled as 1.32.1 was updated to 1.32.22, with the
+  old one kept for rollback. Rollback, bad hash and offline cases are covered by unit tests only.
+- **Debug APK:** 66.4 MB.
+- **Album:** `Pictures/MediaGrab/<Platform>` accepted photos and videos, and MediaStore put a mixed post in one album, so
+  `DCIM/` was not needed. Samsung Gallery merges albums that share a name: the phone's other folders called "X" appeared
+  together with MediaGrab's.
+- **Joining sound:** sites such as Facebook send picture and sound separately. `VideoMuxer.kt` joins them with Android's
+  MediaMuxer, without re-encoding. It cannot join VP9 video with AAC sound, so a ready-made file is used in that case.
+- **Threads:** neither engine supports it, so `threads.py` reads the public embed page.
+- **Reddit:** both engines were refused without a login. No workaround was attempted.
+- **X:** one request on the PC hung and one phone download took 102 s; others took 7 to 12 s.
+
+## Phase 1 (version 0.1.0)
+
 Measured on 2026-12-13 with the debug build on a Samsung A07 (SM-A075F, Android 17, arm64).
 
 ## Decision
@@ -15,7 +35,7 @@ Chaquopy runs yt-dlp on the phone without problems, so the youtubedl-android fal
 | yt-dlp | 2026.12.12 |
 | gallery-dl | 1.32.22 (only checked that it imports) |
 
-The Python packages are not pinned in `app/build.gradle.kts`, so a later build can pick up newer versions.
+The Python packages were not pinned in this version.
 
 ## Packages
 

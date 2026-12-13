@@ -526,6 +526,7 @@ def analyze(url, opts_json="{}", cb=None):
             raise error
         items = plan["items"]
         plan["author"], plan["platform"] = plan.get("author") or name, name
+        plan["title"] = plan.get("title") or f"{name} post by {plan['author']}"
         for n, item in enumerate(items, 1):
             item["index"] = n
             single_video = len(items) == 1 and item["type"] == "video"
@@ -533,7 +534,7 @@ def analyze(url, opts_json="{}", cb=None):
                             else item_name(plan["author"], plan.get("post_id"), n, len(items)))
         _plan = plan
         return json.dumps({
-            "ok": True, "platform": name, "engine": plan["engine"], "title": plan.get("title") or "Untitled",
+            "ok": True, "platform": name, "engine": plan["engine"], "title": plan["title"],
             "author": str(plan["author"]), "thumbnail": plan.get("thumbnail"),
             "items": [{k: i.get(k) for k in ("index", "type", "width", "height")} for i in items],
         })
