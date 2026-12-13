@@ -20,6 +20,10 @@ class AppSettings(context: Context) {
         get() = MaxQuality.entries.firstOrNull { it.name == prefs.getString("max_quality", null) } ?: MaxQuality.P1080
         set(value) = prefs.edit(commit = true) { putString("max_quality", value.name) }
 
+    var galleryConsent: GalleryConsent
+        get() = GalleryConsent.of(prefs.getString("gallery_dl_consent", null))
+        set(value) = prefs.edit(commit = true) { putString("gallery_dl_consent", value.name) }
+
     /** When each daily check last finished, in milliseconds; 0 means never. */
     var lastAppCheck: Long
         get() = prefs.getLong("last_app_check", 0)

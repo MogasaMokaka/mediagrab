@@ -34,6 +34,7 @@ data class UiState(
     val stage: String = "",
     val info: PostInfo? = null,
     val playlist: PlaylistFound? = null,
+    val consent: ConsentReason? = null,
     val showProgress: Boolean = false,
     val fraction: Float? = null,
     val progressText: String = "",
@@ -92,7 +93,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!isOnline(unmetered = true)) return
         val yesterday = System.currentTimeMillis() - DAY
         if (settings.lastAppCheck < yesterday) checkForUpdate(silent = true)
-        if (settings.lastEngineCheck < yesterday) updateEngine()
+        if (settings.lastEngineCheck < yesterday) startEngineUpdate()
     }
 
     // --- app updates -----------------------------------------------------------------------------
@@ -177,7 +178,47 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         log("Could not read engine versions: ${e.message}")
     }
 
+    /** The "Update engine" button. Asks about gallery-dl first, unless the user already agreed. */
     fun updateEngine() {
+        if (_state.value.busy || _state.value.updating) return
+        if (settings.galleryConsent.mayDownload) startEngineUpdate()
+        else _state.update { it.copy(consent = ConsentReason.UPDATE) }
+    }
+
+    fun acceptGalleryDl() {
+        val reason = _state.value.consent ?: return
+        settings.galleryConsent = GalleryConsent.ACCEPTED
+        log("gallery-dl: the user agreed to the download")
+        _state.update { it.copy(consent = null) }
+        if (reason == ConsentReason.LINK) download() else startEngineUpdate()
+    }
+
+    fun cancelGalleryDl() {
+        val reason = _state.value.consent ?: return
+        settings.galleryConsent = settings.galleryConsent.cancelled(reason)
+        log("gallery-dl: the user cancelled the download")
+        _state.update { it.copy(consent = null) }
+        if (reason == ConsentReason.LINK) download() // yt-dlp can still get the videos
+    }
+
+    fun removeGalleryDl() {
+        if (_state.value.busy || _state.value.updating) return
+        _state.update { it.copy(updating = true) }
+        viewModelScope.launch {
+            val text = try {
+                settings.galleryConsent = GalleryConsent.NOT_ASKED
+                engine.removeGalleryDl()
+                "gallery-dl was removed. The app asks again before it downloads it."
+            } catch (e: Exception) {
+                "gallery-dl could not be removed: ${e.message}"
+            }
+            log(text)
+            refreshPackages()
+            _state.update { it.copy(updating = false, updateText = text) }
+        }
+    }
+
+    private fun startEngineUpdate() {
         if (_state.value.busy || _state.value.updating) return
         _state.update { it.copy(updating = true, updateText = "Checking for updates…") }
         viewModelScope.launch {
@@ -194,7 +235,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun runEngineUpdate(callback: EngineCallback): Map<String, String> {
-        val result = engine.update(callback)
+        val result = engine.update(callback, settings.galleryConsent)
         log("Engine update: $result")
         if (result.values.none { it.startsWith("not updated") }) {
             settings.lastEngineCheck = System.currentTimeMillis()
@@ -314,10 +355,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val result = engine.download(workDir, DownloadCallback())
                 val seconds = (SystemClock.elapsedRealtime() - t0) / 1000.0
                 log("Finished: ${result.saved}/${result.count} in ${"%.1f".format(Locale.US, seconds)} s")
-                showResult(result, MediaStoreSaver.album(info.platform))
+                showResult(result, MediaStoreSaver.album(info.platform), info.videosOnly)
             } catch (e: PlaylistFound) {
                 log("Playlist with ${e.count} videos: asking first")
                 _state.update { it.copy(busy = false, stage = "", playlist = e) }
+            } catch (e: ConsentNeeded) {
+                log("This link needs gallery-dl: asking first")
+                _state.update { it.copy(busy = false, stage = "", consent = ConsentReason.LINK) }
             } catch (e: EngineException) {
                 e.log.forEach { log(it) }
                 log("Engine error (${e.kind}): ${e.raw}")
@@ -338,10 +382,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun showResult(result: DownloadResult, album: String) = _state.update {
+    private fun showResult(result: DownloadResult, album: String, videosOnly: Boolean) = _state.update {
         it.copy(
             busy = false, stage = "", showProgress = false,
-            success = if (result.count == 1) "Saved to $album" else "Saved ${result.saved} of ${result.count} to $album",
+            success = (if (result.count == 1) "Saved to $album" else "Saved ${result.saved} of ${result.count} to $album") +
+                if (videosOnly) ". Only videos were saved. Photos need gallery-dl: Settings > Update engine." else "",
             error = if (result.failed.isEmpty()) null
             else "Could not download item ${result.failed.joinToString(", ")}. See Details.",
         )

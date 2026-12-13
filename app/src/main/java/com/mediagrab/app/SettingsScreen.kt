@@ -89,6 +89,11 @@ fun SettingsScreen(state: UiState, vm: MainViewModel) {
             )
             Text("Updates by itself once a day on Wi-Fi.", style = small)
             Button(onClick = vm::updateEngine, enabled = !state.busy && !state.updating) { Text("Update engine") }
+            if (state.packages.any { it.name == "gallery-dl" && it.version != null }) {
+                OutlinedButton(onClick = vm::removeGalleryDl, enabled = !state.busy && !state.updating) {
+                    Text("Remove gallery-dl")
+                }
+            }
             if (state.updateText.isNotBlank()) Text(state.updateText, style = small)
 
             HorizontalDivider()

@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -87,6 +88,7 @@ fun App(vm: MainViewModel = viewModel()) {
         Screen.INSTAGRAM_LOGIN -> InstagramLoginScreen(vm)
         Screen.ABOUT -> AboutScreen(vm)
     }
+    state.consent?.let { GalleryDlDialog(it, vm) }
 }
 
 @Composable
@@ -228,6 +230,31 @@ fun MainScreen(state: UiState, vm: MainViewModel) {
             }
         }
     }
+}
+
+/** Nothing of gallery-dl is fetched before "Download" is tapped here. */
+@Composable
+fun GalleryDlDialog(reason: ConsentReason, vm: MainViewModel) {
+    val links = LocalUriHandler.current
+    AlertDialog(
+        onDismissRequest = vm::cancelGalleryDl,
+        title = { Text("Download gallery-dl?") },
+        text = {
+            Column {
+                Text(
+                    "Photos need gallery-dl, a separate program by Mike Fährmann. It is not part of MediaGrab. " +
+                        "The app will download it from PyPI (about 1 MB) and keep it up to date.\n\n" +
+                        "Its licence is GPL-2.0-only.\n\n" +
+                        if (reason == ConsentReason.LINK) "If you cancel, the app still downloads videos."
+                        else "If you cancel, nothing is updated now. Videos keep working."
+                )
+                TextButton(onClick = { links.openUri(GALLERY_DL_SOURCE) }) { Text("Source code") }
+                TextButton(onClick = { links.openUri(GALLERY_DL_LICENCE) }) { Text("Licence") }
+            }
+        },
+        confirmButton = { TextButton(onClick = vm::acceptGalleryDl) { Text("Download") } },
+        dismissButton = { TextButton(onClick = vm::cancelGalleryDl) { Text("Cancel") } },
+    )
 }
 
 /** Shown on the main screen and in Settings when a new version is available. */

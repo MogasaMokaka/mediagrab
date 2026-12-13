@@ -63,8 +63,12 @@ All of these are Apache-2.0, which is compatible with GPL-3.0-or-later. Versions
 ## Downloaded by the app, not distributed in the APK
 
 [gallery-dl](https://github.com/mikf/gallery-dl) is licensed under **GPL-2.0-only**. It is not in this repository or in the
-APK. The app downloads it from PyPI onto the user's device the first time it is needed. "Update engine" can also download
-newer versions of yt-dlp and yt-dlp-ejs the same way.
+APK. The first time it is needed, or when the user taps "Update engine", the app shows a dialog that names this licence and
+links to the source code and the licence text. Only if the user taps "Download" does the app fetch it from PyPI onto the
+device. The answer is saved, and later updates of gallery-dl need no new question. Without it, the app still downloads
+videos with yt-dlp. "Remove gallery-dl" in Settings deletes it and the saved answer.
+
+"Update engine" can also download newer versions of yt-dlp and yt-dlp-ejs from PyPI.
 
 ## Points a lawyer would need to settle
 

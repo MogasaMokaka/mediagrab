@@ -77,6 +77,30 @@ class LoaderTest(unittest.TestCase):
         self.assertEqual(calls, self.pypi.calls)
         self.assertTrue(seen)
 
+    def test_nothing_is_fetched_without_consent(self):
+        self.loader.allow("fakepkg", False)
+        self.assert_kind("consent", self.loader.module, "fakepkg")
+        self.assert_kind("consent", self.loader.install, "fakepkg")
+        self.assertIn("skipped", self.loader._update("fakepkg", None))
+        self.assertEqual(0, self.pypi.calls)
+        self.loader.allow("fakepkg", True)
+        self.assertEqual("1.0", self.loader.module("fakepkg").VERSION)
+
+    def test_installed_copy_works_without_consent_but_is_not_updated(self):
+        self.loader.install("fakepkg")
+        self.loader.allow("fakepkg", False)
+        self.pypi.publish("2.0", wheel("VERSION = '2.0'"))
+        self.assertIn("skipped", self.loader._update("fakepkg", None))
+        self.assertEqual("1.0", self.loader.module("fakepkg").VERSION)
+
+    def test_remove_deletes_everything(self):
+        self.loader.install("fakepkg")
+        self.loader.remove("fakepkg")
+        self.assertIsNone(self.loader.versions()["fakepkg"]["version"])
+        self.assertNotIn("fakepkg", sys.modules)
+        self.assertFalse(os.path.exists(os.path.join(self.loader.root, "fakepkg")))
+        self.assertIsNone(self.new_loader().versions()["fakepkg"]["version"])
+
     def test_survives_restart_offline(self):
         self.loader.install("fakepkg")
         sys.modules.pop("fakepkg")

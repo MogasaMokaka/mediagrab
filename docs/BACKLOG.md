@@ -11,3 +11,4 @@ Deferred work and things that are not proven yet.
 - **TikTok quality:** tests were only offered up to 720p. Check with `yt-dlp -F` whether higher versions exist.
 - **Older phones:** H.264 is only preferred over H.265 at equal resolution. Consider preferring it more strongly.
 - **Licence doubt:** loading gallery-dl (GPL-2.0-only) at runtime in a GPL-3.0-or-later app needs a proper check.
+- **Test cleanup:** done on 2026-12-13. All test downloads were deleted from the phone and the PC.

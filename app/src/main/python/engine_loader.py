@@ -26,7 +26,7 @@ _VERSION_RE = re.compile(r"^[0-9][0-9A-Za-z.+!_-]{0,40}$")
 
 
 class LoaderError(Exception):
-    """kind is 'network', 'integrity', 'broken' or 'unavailable'."""
+    """kind is 'network', 'integrity', 'broken', 'unavailable' or 'consent'."""
 
     def __init__(self, kind, message):
         super().__init__(message)
@@ -90,10 +90,11 @@ def version_key(v):
 
 
 class Loader:
-    def __init__(self, root, packages=None, fetch=http_get):
+    def __init__(self, root, packages=None, fetch=http_get, ask_first=()):
         self.root = root
         self.packages = packages or PACKAGES
         self.fetch = fetch
+        self.ask_first = set(ask_first)  # never downloaded until the user agreed, see allow()
         self.lock = threading.RLock()
         os.makedirs(root, exist_ok=True)
         self.state = self._read_state()
@@ -229,6 +230,18 @@ class Loader:
                     return importlib.import_module(mod)
                 raise LoaderError("broken", f"{name} could not be loaded: {e}") from e
 
+    def allow(self, name, yes):
+        """Records whether the user agreed to download a package from `ask_first`."""
+        (self.ask_first.discard if yes else self.ask_first.add)(name)
+
+    def remove(self, name):
+        """Deletes every downloaded version of a package."""
+        with self.lock:
+            self._set(name, None)
+            self._purge(name)
+            self._apply_path()
+            shutil.rmtree(os.path.join(self.root, name), ignore_errors=True)
+
     def versions(self):
         out = {}
         for name, (_, bundled, _smoke) in self.packages.items():
@@ -253,6 +266,8 @@ class Loader:
     def install(self, name, version=None, progress=None, meta=None):
         """Installs and activates a version (default: latest). Returns the version now in use."""
         with self.lock:
+            if name in self.ask_first:
+                raise LoaderError("consent", f"{name} is not downloaded without the user's agreement")
             meta = meta or self.metadata(name, version)
             version = meta["info"]["version"]
             if not _VERSION_RE.match(version):
@@ -324,6 +339,8 @@ class Loader:
             return result
 
     def _update(self, name, progress):
+        if name in self.ask_first:
+            return f"skipped, because you have not agreed to download it ({self._active(name) or 'not installed'})"
         meta = self.metadata(name)
         latest = meta["info"]["version"]
         current = self.versions()[name]["version"]

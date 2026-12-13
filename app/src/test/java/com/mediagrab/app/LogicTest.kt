@@ -112,3 +112,26 @@ class VersionsTest {
         assertNull(Versions.parseSha256(""))
     }
 }
+
+class GalleryConsentTest {
+
+    @Test
+    fun nothingIsAllowedUntilTheUserAgrees() {
+        assertEquals(GalleryConsent.NOT_ASKED, GalleryConsent.of(null))
+        assertEquals(GalleryConsent.NOT_ASKED, GalleryConsent.of("damaged"))
+        assertEquals(listOf(GalleryConsent.ACCEPTED), GalleryConsent.entries.filter { it.mayDownload })
+        assertEquals(listOf("ask", "yes", "skip"), GalleryConsent.entries.map { it.mode })
+    }
+
+    @Test
+    fun answersAreReadBackFromSettings() {
+        GalleryConsent.entries.forEach { assertEquals(it, GalleryConsent.of(it.name)) }
+    }
+
+    @Test
+    fun cancel() {
+        assertEquals(GalleryConsent.DECLINED, GalleryConsent.NOT_ASKED.cancelled(ConsentReason.LINK))
+        assertEquals(GalleryConsent.NOT_ASKED, GalleryConsent.NOT_ASKED.cancelled(ConsentReason.UPDATE))
+        assertEquals(GalleryConsent.DECLINED, GalleryConsent.DECLINED.cancelled(ConsentReason.UPDATE))
+    }
+}

@@ -2,6 +2,7 @@ import json
 import unittest
 
 import engine
+import engine_loader
 import quality
 import threads
 
@@ -113,6 +114,75 @@ class RoutingTest(unittest.TestCase):
             "https://vimeo.com/1": "ytdlp", "https://youtu.be/abc": "ytdlp",
         }.items():
             self.assertEqual(name, engine.route(url)[0], url)
+
+
+class ConsentTest(unittest.TestCase):
+    """gallery-dl is only used after the user agreed; yt-dlp keeps working without it."""
+
+    PHOTO, VIDEO = "https://www.pinterest.com/pin/1/", "https://www.tiktok.com/@a/video/1"
+
+    def setUp(self):
+        self.old = engine._loader, dict(engine._STEPS)
+        self.calls, test = [], self
+
+        class FakeLoader:
+            allowed = False
+
+            def allow(self, name, yes):
+                test.assertEqual("gallery-dl", name)
+                self.allowed = yes
+
+        def gallery(url, opts, log, cb):
+            if not engine._loader.allowed:
+                raise engine_loader.LoaderError("consent", "not agreed")
+            return self.found("gallery", "image")
+
+        engine._loader = FakeLoader()
+        engine._STEPS.update(gallery=gallery, ytdlp=lambda *a: self.found("ytdlp", "video"))
+
+    def tearDown(self):
+        engine._loader = self.old[0]
+        engine._STEPS.update(self.old[1])
+        engine._plan = None
+
+    def found(self, name, kind):
+        self.calls.append(name)
+        return {"title": "t", "author": "a", "post_id": "1", "items": [{"type": kind, "source": "http", "ext": "x"}]}
+
+    def fail_ytdlp(self, kind):
+        def fail(*a):
+            raise engine.EngineError(kind, "no")
+        engine._STEPS["ytdlp"] = fail
+
+    def run_it(self, url, mode=None):
+        return json.loads(engine.analyze(url, json.dumps({"gallery": mode} if mode else {})))
+
+    def test_asks_before_anything_else(self):
+        self.assertTrue(self.run_it(self.PHOTO, "ask")["consent"])
+        self.assertEqual([], self.calls)
+
+    def test_agreed(self):
+        result = self.run_it(self.PHOTO, "yes")
+        self.assertEqual(("gallery", False), (result["engine"], result["videos_only"]))
+
+    def test_cancelled_still_gets_videos(self):
+        for mode in ("skip", None):  # no answer given counts as no
+            result = self.run_it(self.PHOTO, mode)
+            self.assertEqual(("ytdlp", True), (result["engine"], result["videos_only"]))
+
+    def test_cancelled_photo_post_says_what_is_needed(self):
+        for kind in ("engine", "unsupported"):
+            self.fail_ytdlp(kind)
+            self.assertEqual("consent", self.run_it(self.PHOTO, "skip")["kind"])
+
+    def test_video_links_do_not_ask(self):
+        self.assertEqual("ytdlp", self.run_it(self.VIDEO, "ask")["engine"])
+
+    def test_a_deleted_video_does_not_ask(self):
+        self.fail_ytdlp("deleted")
+        self.assertEqual("deleted", self.run_it(self.VIDEO, "ask")["kind"])
+        self.fail_ytdlp("engine")
+        self.assertTrue(self.run_it(self.VIDEO, "ask")["consent"])
 
 
 class YouTubeTest(unittest.TestCase):

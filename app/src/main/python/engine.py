@@ -2,7 +2,8 @@
 
 Kotlin calls:
     init(files_dir, native_dir)      set up private storage and the engine loader
-    versions() / update_engine(cb)   installed engine packages
+    versions() / update_engine(cb, gallery)   installed engine packages; gallery: may gallery-dl be downloaded?
+    remove_gallery()                 deletes gallery-dl
     analyze(url, opts, cb)           -> JSON {ok, platform, title, items: [...]} or {ok: false, kind, error}
     download(out_dir, cb)            downloads the post found by the last analyze()
 
@@ -132,7 +133,7 @@ _KINDS = (
                  "unable to connect", "failed to establish", "connection aborted", "remote end closed",
                  "max retries exceeded")),
 )
-_PRIORITY = ("login_expired", "bot", "age", "members", "region", "live", "private", "login", "deleted", "unavailable", "blocked", "network", "engine",
+_PRIORITY = ("login_expired", "bot", "age", "members", "region", "live", "private", "login", "deleted", "unavailable", "blocked", "network", "consent", "engine",
              "unsupported")
 
 
@@ -198,7 +199,7 @@ def init(files_dir, native_dir=None):
     _files = files_dir
     qjs = os.path.join(native_dir or "", "libqjs.so")  # quickjs-ng, which yt-dlp needs for YouTube
     _qjs = qjs if os.path.exists(qjs) else None
-    _loader = engine_loader.Loader(os.path.join(files_dir, "engine"))
+    _loader = engine_loader.Loader(os.path.join(files_dir, "engine"), ask_first=("gallery-dl",))
     _loader.activate()
     _clear_cache(older_than_days=14)
 
@@ -213,10 +214,21 @@ def versions():
     return json.dumps(out)
 
 
-def update_engine(cb=None):
+def remove_gallery():
+    global _plan
+    _plan = None
+    _loader.remove("gallery-dl")
+    cache = os.path.join(_files, "gallery-dl-cache.sqlite3")
+    if os.path.exists(cache):
+        os.remove(cache)
+    return json.dumps({"ok": True})
+
+
+def update_engine(cb=None, gallery=False):
     global _plan
     _plan = None
     try:
+        _loader.allow("gallery-dl", gallery)
         return json.dumps({"ok": True, "result": _loader.update_all(_loader_progress(cb, "Updating engine"))})
     except Exception as e:
         return _fail(e)
@@ -613,6 +625,9 @@ def analyze(url, opts_json="{}", cb=None):
             raise EngineError("reddit", "Reddit is not supported")
         opts = json.loads(opts_json or "{}")
         opts["cap"] = int(opts.get("cap", 1080))
+        # "yes": may be downloaded. "ask": stop and ask the user. "skip": the user said no, so only use yt-dlp.
+        consent = opts.get("gallery", "skip")
+        _loader.allow("gallery-dl", consent == "yes")
         url = _resolve(url, log)
         name = platform_of(url)
         if name != "Instagram":  # the Instagram login is never sent anywhere else
@@ -626,7 +641,12 @@ def analyze(url, opts_json="{}", cb=None):
                 break
             except Exception as e:
                 log.warning(f"{engine}: {e}")
-                errors.append(EngineError(getattr(e, "kind", None) or classify(str(e)), str(e)))
+                error = EngineError(getattr(e, "kind", None) or classify(str(e)), str(e))
+                # As a fallback, gallery-dl is only worth asking for when the first engine did not understand the post.
+                if error.kind == "consent" and consent == "ask" and all(
+                        x.kind in ("engine", "unsupported") for x in errors):
+                    return json.dumps({"ok": True, "consent": True})
+                errors.append(error)
         if plan is None:
             for e in errors:
                 if e.kind not in _PRIORITY:
@@ -649,6 +669,7 @@ def analyze(url, opts_json="{}", cb=None):
         _plan = plan
         return json.dumps({
             "ok": True, "platform": name, "engine": plan["engine"], "title": plan["title"],
+            "videos_only": any(e.kind == "consent" for e in errors),
             "author": str(plan["author"]), "thumbnail": plan.get("thumbnail"),
             "items": [{k: i.get(k) for k in ("index", "type", "width", "height")} for i in items],
         })

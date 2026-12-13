@@ -13,8 +13,10 @@ photo posts with a login, were tested on a Samsung A07 (Android 17). See
 
 - Saves every photo and video of a post, in order, to the album `MediaGrab <Platform>`.
 - Videos: the best quality up to 1080p (you can change the limit in Settings). Photos: the largest size the site offers.
-- Downloads gallery-dl from PyPI the first time it is needed. "Update engine" in Settings updates the engines and goes
-  back to the previous version if a new one is broken.
+- Photos need gallery-dl, a separate program with its own licence (GPL-2.0-only). It is not part of the app. The app asks
+  before it downloads gallery-dl from PyPI. If you tap **Cancel**, videos still work. **Settings > Remove gallery-dl**
+  deletes it again.
+- "Update engine" in Settings updates the engines and goes back to the previous version if a new one is broken.
 - Instagram needs a login for most posts. You log in on Instagram's own page inside the app, or import a `cookies.txt`.
   The session stays in the app's private storage. Heavy use can get an account flagged.
 
@@ -25,7 +27,8 @@ photo posts with a login, were tested on a Samsung A07 (Android 17). See
    updates**. It shows what is new, downloads the update and installs it only if the checksum and the signing key match.
    Android asks you to allow MediaGrab to install apps (once) and to confirm each update with one tap.
 3. The download engines (yt-dlp, yt-dlp-ejs and gallery-dl) update separately from PyPI, once a day on Wi-Fi and after a
-   download fails with an engine error. A version that does not work is rolled back.
+   download fails with an engine error. A version that does not work is rolled back. gallery-dl is only included after you
+   have agreed to download it.
 
 ## YouTube
 

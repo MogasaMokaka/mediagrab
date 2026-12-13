@@ -32,6 +32,8 @@ data class PostInfo(
     val thumbnail: String?,
     val photos: Int,
     val videos: Int,
+    /** gallery-dl was needed but not allowed, so photos in this post may be missing. */
+    val videosOnly: Boolean = false,
 )
 
 data class DownloadResult(val saved: Int, val count: Int, val failed: List<Int>)
@@ -40,6 +42,9 @@ data class EnginePackage(val name: String, val version: String?, val source: Str
 
 /** The link is a whole playlist; the user has to choose before anything is downloaded. */
 class PlaylistFound(val title: String, val count: Int) : Exception("Playlist")
+
+/** The link needs gallery-dl, and the user has not been asked yet. */
+class ConsentNeeded : Exception("gallery-dl")
 
 class EngineException(val kind: String, val raw: String, val log: List<String>) : Exception(raw)
 
@@ -89,22 +94,27 @@ class Engine(private val context: Context) {
     }
 
     /** Package name to a short result, e.g. "1.2 is up to date". */
-    suspend fun update(callback: EngineCallback): Map<String, String> {
-        val json = call("update_engine", callback).orThrow().getJSONObject("result")
+    suspend fun update(callback: EngineCallback, consent: GalleryConsent): Map<String, String> {
+        val json = call("update_engine", callback, consent.mayDownload).orThrow().getJSONObject("result")
         return json.keys().asSequence().associateWith { json.getString(it) }
+    }
+
+    suspend fun removeGalleryDl() {
+        call("remove_gallery").orThrow()
     }
 
     /** [playlist] is the answer to [PlaylistFound]: "all" or "first". */
     suspend fun analyze(
         url: String, settings: AppSettings, callback: EngineCallback, playlist: String? = null,
     ): PostInfo {
-        val opts = JSONObject().put("cap", settings.maxQuality.cap)
+        val opts = JSONObject().put("cap", settings.maxQuality.cap).put("gallery", settings.galleryConsent.mode)
         if (playlist != null) opts.put("playlist", playlist)
         if ("instagr" in url.lowercase()) {
             settings.instagramCookies?.let { opts.put("cookies", it) }
             settings.instagramUserAgent?.let { opts.put("user_agent", it) }
         }
         val json = call("analyze", url, opts.toString(), callback).orThrow()
+        if (json.optBoolean("consent")) throw ConsentNeeded()
         json.optJSONObject("playlist")?.let { throw PlaylistFound(it.getString("title"), it.getInt("count")) }
         val items = json.getJSONArray("items")
         val types = List(items.length()) { items.getJSONObject(it).getString("type") }
@@ -115,6 +125,7 @@ class Engine(private val context: Context) {
             thumbnail = if (json.isNull("thumbnail")) null else json.getString("thumbnail"),
             photos = types.count { it == "image" },
             videos = types.count { it == "video" },
+            videosOnly = json.optBoolean("videos_only"),
         )
     }
 

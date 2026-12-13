@@ -17,6 +17,10 @@ enum class ErrorKind(val id: String, val message: String) {
     REGION("region", "This video is not available in your country."),
     UNAVAILABLE("unavailable", "The site says this post is not available. It may be private, members-only, blocked or removed."),
     BLOCKED("blocked", "The site blocked this request. Wait a while and try again."),
+    CONSENT(
+        "consent",
+        "This post needs gallery-dl, which is not installed. To get it, open Settings and tap Update engine.",
+    ),
     ENGINE_FAILURE("engine", "The download engine failed. See Details for the full log.");
 
     companion object {
